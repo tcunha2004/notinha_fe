@@ -90,14 +90,15 @@ export function Products() {
                 key={b.name}
                 type="button"
                 aria-label={b.name}
+                title={b.name}
                 aria-pressed={brand === b.name}
                 onClick={() => setBrand(brand === b.name ? null : b.name)}
                 className={cn(
                   'pressable shrink-0 rounded-full',
-                  brand === b.name && 'ring-2 ring-texto',
+                  brand === b.name && 'ring-2 ring-texto ring-offset-2 ring-offset-fundo',
                 )}
               >
-                <BrandMark brand={b.name} logo={b.logo} size="md" />
+                <BrandMark brand={b.name} logo={b.logo} size="ml" />
               </button>
             ))}
           </div>

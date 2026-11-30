@@ -5,7 +5,7 @@ import { Avatar } from '../ui/Avatar';
 const unbranded = {
   xs: { circle: 'size-6', icon: 13 },
   sm: { circle: 'size-8', icon: 15 },
-  md: { circle: 'size-11', icon: 19 },
+  ml: { circle: 'size-13', icon: 22 },
 };
 
 /** The brand's logo (initials without one); a tag icon for unbranded items ("SM" would read as a
