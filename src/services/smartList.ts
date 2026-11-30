@@ -40,9 +40,12 @@ function withPending(list: SmartList): SmartList {
   return { ...list, items: list.items.map((i) => ({ ...i, checked: queue[i.id] ?? i.checked })) };
 }
 
+/** A weak signal doesn't fail, it hangs: past this, treat it as no network. */
+const TIMEOUT_MS = 8000;
+
 /** The response, or the network error. */
 const attempt = (path: string, init?: RequestInit) =>
-  request(path, init).catch((error: Error) => error);
+  request(path, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch((error: Error) => error);
 
 /** No network, or the API is down: worth trying again later. */
 const unreachable = (response: Response | Error): response is Error =>
@@ -98,12 +101,20 @@ export async function dismissWarning(): Promise<void> {
   if (!response.ok) throw new ApiError(response.status);
 }
 
-/** On logout: another account on this device must never see this list. */
-export function clearSmartList() {
+function remove(key: string) {
   try {
-    localStorage.removeItem(COPY);
-    localStorage.removeItem(PENDING);
+    localStorage.removeItem(key);
   } catch {
     // ignored, see above
   }
+}
+
+/** No session (expired, or never logged in): whoever logs in next must not see this copy.
+ *  The queued checks stay: they're sent after logging in again (another account gets a 404). */
+export const forgetSmartListCopy = () => remove(COPY);
+
+/** On logout: another account on this device must never see this list. */
+export function clearSmartList() {
+  remove(COPY);
+  remove(PENDING);
 }

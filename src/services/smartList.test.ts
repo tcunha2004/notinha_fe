@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { smartList } from '../mocks/smartList';
-import { clearSmartList, getSmartList, setItemChecked } from './smartList';
+import { clearSmartList, forgetSmartListCopy, getSmartList, setItemChecked } from './smartList';
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 const status = (code: number) => new Response(null, { status: code });
@@ -68,6 +68,28 @@ describe('smart list service', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(status(401)));
     await expect(setItemChecked('leite', true)).rejects.toMatchObject({ status: 401 });
     expect(pending()).toBe('{"leite":true}'); // sent again after logging in
+  });
+
+  it('gives up on a signal too weak to answer and uses the copy', async () => {
+    await loaded();
+    // The request hangs until the service's own time limit aborts it.
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) =>
+        init?.signal?.aborted ? offline() : new Promise<Response>(() => {}),
+      ),
+    );
+    expect((await getSmartList()).offline).toBe(true);
+    vi.restoreAllMocks();
+  });
+
+  it('without a session the copy goes, but the queued checks stay for the next login', async () => {
+    await loaded();
+    await setItemChecked('leite', true);
+    forgetSmartListCopy();
+    expect(pending()).toBe('{"leite":true}');
+    await expect(getSmartList()).rejects.toThrow();
   });
 
   it('rejects with no network and no copy', async () => {

@@ -8,7 +8,13 @@ import { categoryRing, categoryTotals, groupByMonth } from '../lib/purchase';
 import { getMe, loginWithGoogle, logout } from '../services/auth';
 import { products, purchases } from '../mocks/purchases';
 import { smartList } from '../mocks/smartList';
-import { clearSmartList, dismissWarning, getSmartList, setItemChecked } from '../services/smartList';
+import {
+  clearSmartList,
+  dismissWarning,
+  forgetSmartListCopy,
+  getSmartList,
+  setItemChecked,
+} from '../services/smartList';
 import type { Purchase } from '../types';
 import {
   ApiError,
@@ -30,6 +36,7 @@ vi.mock('../services/smartList', () => ({
   setItemChecked: vi.fn(),
   dismissWarning: vi.fn(),
   clearSmartList: vi.fn(),
+  forgetSmartListCopy: vi.fn(),
 }));
 vi.mock('../services/purchases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/purchases')>()),
@@ -796,6 +803,13 @@ describe('Lista Inteligente', () => {
       'href',
       '/smart-list',
     );
+  });
+
+  it('an expired session forgets the saved list before anyone else logs in', async () => {
+    vi.mocked(getMe).mockResolvedValue(null);
+    renderAt('/smart-list');
+    expect(await screen.findByRole('heading', { name: LOGIN })).toBeInTheDocument();
+    expect(forgetSmartListCopy).toHaveBeenCalled();
   });
 
   it('logging out forgets the list saved on the device', async () => {

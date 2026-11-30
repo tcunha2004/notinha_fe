@@ -15,7 +15,13 @@ import {
   saveItem,
   saveTotal,
 } from '../services/purchases';
-import { clearSmartList, dismissWarning, getSmartList, setItemChecked } from '../services/smartList';
+import {
+  clearSmartList,
+  dismissWarning,
+  forgetSmartListCopy,
+  getSmartList,
+  setItemChecked,
+} from '../services/smartList';
 import type { ItemInput, User } from '../types';
 
 /** Guard for every private route: no session means the login screen. */
@@ -26,7 +32,9 @@ export async function requireUser(): Promise<User> {
 }
 
 export async function loginLoader() {
-  return (await getMe()) ? redirect('/') : null;
+  if (await getMe()) return redirect('/');
+  forgetSmartListCopy();
+  return null;
 }
 
 export async function logoutAction() {
