@@ -8,7 +8,7 @@ import { PurchaseRow } from '../components/domain/PurchaseRow';
 import { Amount } from '../components/ui/Amount';
 import { Button } from '../components/ui/Button';
 import { SectionHeader } from '../components/ui/SectionHeader';
-import { formatCurrency, formatMonth } from '../lib/format';
+import { formatMonth } from '../lib/format';
 import { groupByMonth } from '../lib/purchase';
 
 const RECENT_COUNT = 4;
@@ -48,10 +48,6 @@ export function Home() {
               {previous && <MonthChange current={month} previous={previous} compact />}
             </div>
             <Amount value={month.total} size="hero" />
-            <p className="texto-legenda text-texto-secundario tabular-nums">
-              {month.count} {month.count === 1 ? 'compra' : 'compras'} · média de{' '}
-              {formatCurrency(month.average)}
-            </p>
           </section>
 
           <CategoryCard month={month} className="mt-7" />
