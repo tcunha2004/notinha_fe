@@ -13,6 +13,8 @@ const variants = {
   translucido: 'bg-sobre-marca-suave text-sobre-marca',
   /** On a colored notice (attention / error). */
   claro: 'bg-branco text-tinta',
+  /** Main action on a colored notice: the notice stays light in the dark theme, so does not flip. */
+  tinta: 'bg-tinta text-branco',
   /** Confirms something that can't be undone. */
   perigo: 'bg-erro-700 text-branco',
   /** Offers it: quieter, so it isn't tapped by accident. */

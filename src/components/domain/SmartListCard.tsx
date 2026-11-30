@@ -22,7 +22,7 @@ export function SmartListWarning({ warning }: { warning: NonNullable<SmartList['
       titleId={titleId}
       action={
         <div className="flex flex-wrap gap-2">
-          <Button to="/scan" variant="neutro" size="medio">
+          <Button to="/scan" variant="tinta" size="medio">
             Enviar nota
           </Button>
           <fetcher.Form method="post" action="/smart-list">
