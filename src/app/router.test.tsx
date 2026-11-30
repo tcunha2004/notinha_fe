@@ -425,6 +425,20 @@ describe('/categories', () => {
     expect(await screen.findByRole('heading', { level: 2, name: other })).toBeInTheDocument();
   });
 
+  it('tapping a filter reuses the loaded purchases instead of fetching again', async () => {
+    renderAt('/categories');
+    await userEvent.click(await screen.findByRole('button', { name: other }));
+    await screen.findByRole('heading', { level: 2, name: other });
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+    expect(getMe).toHaveBeenCalledTimes(1);
+  });
+
+  it('the header shows the category icon next to its name', async () => {
+    renderAt('/categories?c=PET'); // never bought: no filter button shows its icon
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Pet' });
+    expect(heading.querySelector('img')).toHaveAttribute('src', '/categories/paw-prints.svg');
+  });
+
   it('a category with nothing last month says so instead of a percentage', async () => {
     renderAt('/categories?c=PADARIA'); // only p1 (november) has bread
     expect(await screen.findByText('Sem gasto em outubro')).toBeInTheDocument();

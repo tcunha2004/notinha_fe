@@ -54,7 +54,11 @@ export function Categories() {
                 title={categoryLabel(category)}
                 aria-pressed={selected === category}
                 onClick={() =>
-                  setParams({ c: category }, { replace: true, preventScrollReset: true })
+                  setParams(
+                    { c: category },
+                    // The purchases are already here: don't run the loaders again for a filter.
+                    { replace: true, preventScrollReset: true, defaultShouldRevalidate: false },
+                  )
                 }
                 className={cn(
                   'pressable shrink-0 rounded-full',
@@ -91,7 +95,10 @@ function History({ category, months }: { category: ItemCategory; months: MonthTo
   return (
     <>
       <div className="flex flex-col gap-1 px-5 pt-6">
-        <h2 className="texto-titulo-2">{categoryLabel(category)}</h2>
+        <h2 className="flex items-center gap-3 texto-titulo-2">
+          <CategoryIcon category={category} size="md" />
+          {categoryLabel(category)}
+        </h2>
         <Amount value={current.total} size="grande" />
         <p className="texto-legenda text-texto-secundario">em {formatMonth(current.date)}</p>
         <Change current={current} previous={previous} />

@@ -264,7 +264,9 @@ export function categoryTotals(purchases: Purchase[]): CategoryTotal[] {
   const amounts = new Map<ItemCategory, number[]>();
   for (const item of purchases.flatMap((p) => p.items)) {
     const category = bucketOf(item);
-    amounts.set(category, [...(amounts.get(category) ?? []), item.total_amount]);
+    const values = amounts.get(category) ?? [];
+    values.push(item.total_amount); // not a copy: this runs over every item the user has
+    amounts.set(category, values);
   }
   const last = (t: CategoryTotal) => Number(t.category === 'OUTROS');
   return [...amounts]
