@@ -69,6 +69,14 @@ describe('routes render without crashing', () => {
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
   });
 
+  it('Início compares the month with the previous one', async () => {
+    renderAt('/');
+    // Mocks: novembro R$ 1.248,90 vs outubro R$ 684,77.
+    // On screen only the arrow and the percentage; screen readers get the whole sentence.
+    expect((await screen.findByText('82%')).closest('p')).toHaveClass('text-preco-sobe');
+    expect(screen.getByText('82% a mais que outubro')).toHaveClass('sr-only');
+  });
+
   it('/purchases/:id/review/items/:itemId opens the edit sheet', async () => {
     renderAt('/purchases/p1/review/items/p1-i8');
     expect(await screen.findByRole('dialog', { name: 'Editar item' })).toBeInTheDocument();
@@ -437,6 +445,14 @@ describe('/categories', () => {
     renderAt('/categories?c=PET'); // never bought: no filter button shows its icon
     const heading = await screen.findByRole('heading', { level: 2, name: 'Pet' });
     expect(heading.querySelector('img')).toHaveAttribute('src', '/categories/paw-prints.svg');
+  });
+
+  it("lists the items behind the month's total", async () => {
+    renderAt('/categories?c=PADARIA'); // only p1 (november) has bread
+    const list = await screen.findByRole('list', { name: 'Itens em novembro' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).getByText('Pão francês')).toBeInTheDocument();
+    expect(within(list).getByText('R$ 6,55')).toBeInTheDocument();
   });
 
   it('a category with nothing last month says so instead of a percentage', async () => {

@@ -315,6 +315,19 @@ export function categoryHistory(
   });
 }
 
+/** The lines that add up to a category's month in `categoryHistory`: biggest spend first. */
+export function categoryItems(
+  purchases: Purchase[],
+  category: ItemCategory,
+  monthKey: string,
+): ProductEntry[] {
+  return purchases
+    .filter((p) => p.purchased_at.startsWith(monthKey))
+    .flatMap((purchase) => purchase.items.map((item) => ({ item, purchase })))
+    .filter(({ item }) => bucketOf(item) === category && item.total_amount > 0)
+    .sort((a, b) => b.item.total_amount - a.item.total_amount);
+}
+
 /** Rounded % from previous to current; null when there's nothing to compare with. */
 export const percentChange = (current: number, previous: number) =>
   previous === 0 ? null : Math.round(((current - previous) / previous) * 100);

@@ -3,6 +3,7 @@ import type { ItemCategory, Purchase, PurchaseItem } from '../types';
 import { formatShortMonth, formatWholeCurrency } from './format';
 import {
   categoryHistory,
+  categoryItems,
   categoryRing,
   categoryTotals,
   percentChange,
@@ -59,6 +60,20 @@ describe('categoryRing', () => {
       purchase('2026-11-10T10:00:00', [item(null, 5), item('OUTROS', 2)]),
     ]);
     expect(ring).toEqual([{ category: 'OUTROS', total: 7 }]);
+  });
+});
+
+describe('categoryItems', () => {
+  it("lists only the month's lines of the category (null as OUTROS), biggest first", () => {
+    const list = [
+      purchase('2026-02-03T10:00:00', [item('CARNES', 10), item(null, 3), item('CARNES', 25)]),
+      purchase('2026-02-01T10:00:00', [item('OUTROS', 7), item('CARNES', 0)]),
+      purchase('2026-01-20T10:00:00', [item('CARNES', 99)]),
+    ];
+    const totals = (category: ItemCategory) =>
+      categoryItems(list, category, '2026-02').map((e) => e.item.total_amount);
+    expect(totals('CARNES')).toEqual([25, 10]);
+    expect(totals('OUTROS')).toEqual([7, 3]);
   });
 });
 

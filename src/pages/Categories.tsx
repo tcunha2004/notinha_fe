@@ -1,21 +1,34 @@
-import { ChevronLeft, TrendingDown, TrendingUp } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { useLoaderData, useSearchParams } from 'react-router';
 import type { purchasesLoader } from '../app/loaders';
 import { CategoryIcon } from '../components/domain/CategoryIcon';
+import { MonthChange } from '../components/domain/MonthChange';
 import { Amount } from '../components/ui/Amount';
 import { Button } from '../components/ui/Button';
 import { IconButton } from '../components/ui/IconButton';
+import { ListRow } from '../components/ui/ListRow';
 import { TopBar } from '../components/ui/TopBar';
 import { CATEGORY_LIST, categoryLabel } from '../lib/categories';
 import { cn } from '../lib/cn';
-import { formatCurrency, formatMonth, formatShortMonth, formatWholeCurrency } from '../lib/format';
+import {
+  formatCurrency,
+  formatMonth,
+  formatPurchaseDate,
+  formatQuantity,
+  formatShortMonth,
+  formatUnit,
+  formatWholeCurrency,
+} from '../lib/format';
 import {
   categoryHistory,
+  categoryItems,
   categoryRing,
   categoryTotals,
   groupByMonth,
-  percentChange,
+  itemTitle,
+  storeName,
   type MonthTotal,
+  type ProductEntry,
 } from '../lib/purchase';
 import type { ItemCategory } from '../types';
 
@@ -32,7 +45,7 @@ export function Categories() {
     asked ?? categoryRing(latest?.purchases ?? [])[0]?.category ?? filters[0]?.category ?? 'OUTROS';
 
   return (
-    <main className="page-container pt-[max(12px,env(safe-area-inset-top))] animate-surgir">
+    <main className="page-container flex min-h-dvh flex-col pt-[max(12px,env(safe-area-inset-top))] animate-surgir">
       <TopBar
         leading={<IconButton to="/" icon={ChevronLeft} label="Voltar" />}
         title={<h1>Categorias</h1>}
@@ -70,7 +83,11 @@ export function Categories() {
             ))}
           </div>
 
-          <History category={selected} months={categoryHistory(purchases, selected, latest.key)} />
+          <History
+            category={selected}
+            months={categoryHistory(purchases, selected, latest.key)}
+            items={categoryItems(purchases, selected, latest.key)}
+          />
         </>
       ) : (
         // Empty state: short title + one sentence + one action.
@@ -88,24 +105,35 @@ export function Categories() {
   );
 }
 
-function History({ category, months }: { category: ItemCategory; months: MonthTotal[] }) {
+function History({
+  category,
+  months,
+  items,
+}: {
+  category: ItemCategory;
+  months: MonthTotal[];
+  items: ProductEntry[];
+}) {
   const [previous, current] = months.slice(-2) as [MonthTotal, MonthTotal];
   const max = Math.max(...months.map((m) => m.total));
 
   return (
     <>
-      <div className="flex flex-col gap-1 px-5 pt-6">
+      <div className="flex flex-col gap-1 px-5 pt-10">
         <h2 className="flex items-center gap-3 texto-titulo-2">
           <CategoryIcon category={category} size="md" />
           {categoryLabel(category)}
         </h2>
         <Amount value={current.total} size="grande" />
         <p className="texto-legenda text-texto-secundario">em {formatMonth(current.date)}</p>
-        <Change current={current} previous={previous} />
+        <MonthChange current={current} previous={previous} className="mt-1" />
       </div>
 
-      {/* Visual only: the list below says the same in text. */}
-      <div aria-hidden className="grid h-48 grid-cols-6 gap-2 px-5 pt-8 box-content">
+      {/* Visual only: the list below says the same in text. Grows into the free screen height. */}
+      <div
+        aria-hidden
+        className="grid min-h-60 max-h-[24rem] flex-1 grid-cols-6 gap-2 px-5 pt-10"
+      >
         {months.map((m) => (
           <div key={m.key} className="flex min-h-0 min-w-0 flex-col items-center gap-1.5">
             <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-end gap-1">
@@ -133,31 +161,35 @@ function History({ category, months }: { category: ItemCategory; months: MonthTo
           </li>
         ))}
       </ul>
-    </>
-  );
-}
 
-/** Against the previous month: icon and words, never color alone. */
-function Change({ current, previous }: { current: MonthTotal; previous: MonthTotal }) {
-  const percent = percentChange(current.total, previous.total);
-  const month = formatMonth(previous.date);
-  if (!percent) {
-    return (
-      <p className="texto-legenda text-texto-secundario">
-        {percent === null ? `Sem gasto em ${month}` : `Igual a ${month}`}
-      </p>
-    );
-  }
-  const Icon = percent > 0 ? TrendingUp : TrendingDown;
-  return (
-    <p
-      className={cn(
-        'flex items-center gap-1.5 texto-legenda tabular-nums',
-        percent > 0 ? 'text-preco-sobe' : 'text-preco-desce',
-      )}
-    >
-      <Icon aria-hidden size={16} className="shrink-0" />
-      {Math.abs(percent)}% {percent > 0 ? 'a mais' : 'a menos'} que {month}
-    </p>
+      {/* No items in the month: the R$ 0,00 above already says it. */}
+      <ul
+        aria-label={`Itens em ${formatMonth(current.date)}`}
+        className="mt-6 pb-[max(24px,env(safe-area-inset-bottom))]"
+      >
+        {items.map(({ item, purchase }) => (
+          <ListRow
+            key={item.id}
+            title={
+              <>
+                {itemTitle(item)}
+                {item.product?.brand && ' '}
+                {item.product?.brand && (
+                  <span className="texto-legenda font-normal text-texto-secundario">
+                    · {item.product.brand}
+                  </span>
+                )}
+              </>
+            }
+            subtitle={`${storeName(purchase)} · ${formatPurchaseDate(purchase.purchased_at)} · ${formatQuantity(item.quantity, item.unit)} ${formatUnit(item.unit)}`}
+            trailing={
+              <span className="texto-corpo-forte whitespace-nowrap tabular-nums">
+                {formatCurrency(item.total_amount)}
+              </span>
+            }
+          />
+        ))}
+      </ul>
+    </>
   );
 }

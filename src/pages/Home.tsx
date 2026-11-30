@@ -3,6 +3,7 @@ import type { purchasesLoader } from '../app/loaders';
 import { CategoryCard } from '../components/domain/CategoryCard';
 import { HeaderActions } from '../components/domain/HeaderActions';
 import { Logo } from '../components/domain/Logo';
+import { MonthChange } from '../components/domain/MonthChange';
 import { PurchaseRow } from '../components/domain/PurchaseRow';
 import { Amount } from '../components/ui/Amount';
 import { Button } from '../components/ui/Button';
@@ -15,7 +16,16 @@ const RECENT_COUNT = 4;
 export function Home() {
   const purchases = useLoaderData<typeof purchasesLoader>();
   // Summary covers the latest month with data (purchases come newest first).
-  const [month] = groupByMonth(purchases);
+  const months = groupByMonth(purchases);
+  const [month] = months;
+  // The calendar month right before it; none when the user had no purchases then.
+  const previous = month
+    ? months.find(
+        (m) =>
+          m.date.getTime() ===
+          new Date(month.date.getFullYear(), month.date.getMonth() - 1, 1).getTime(),
+      )
+    : undefined;
 
   return (
     <main className="page-container pt-[max(12px,env(safe-area-inset-top))] animate-surgir">
@@ -28,12 +38,15 @@ export function Home() {
       {month ? (
         <>
           <section aria-labelledby="summary-title" className="flex flex-col gap-2 px-5 pt-7">
-            <h2
-              id="summary-title"
-              className="text-[15px] leading-5 font-semibold text-texto-secundario"
-            >
-              Gasto em {formatMonth(month.date)}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <h2
+                id="summary-title"
+                className="text-[15px] leading-5 font-semibold text-texto-secundario"
+              >
+                Gasto em {formatMonth(month.date)}
+              </h2>
+              {previous && <MonthChange current={month} previous={previous} compact />}
+            </div>
             <Amount value={month.total} size="hero" />
             <p className="texto-legenda text-texto-secundario tabular-nums">
               {month.count} {month.count === 1 ? 'compra' : 'compras'} · média de{' '}
