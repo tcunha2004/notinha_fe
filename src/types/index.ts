@@ -69,6 +69,8 @@ export interface PurchaseItem {
   flagged: boolean;
   /** Unit price of the same product (same unit) in the user's previous purchase; null the first time. */
   previous_unit_price: number | null;
+  /** It was on the Lista Inteligente when the receipt arrived. */
+  smart_list_hit?: boolean;
 }
 
 /** What the edit sheet sends; the API recomputes the line total. */
@@ -102,4 +104,37 @@ export interface User {
   email: string;
   name: string;
   picture: string;
+}
+
+export interface SmartListItem {
+  id: string;
+  name: string;
+  category: ItemCategory | null;
+  typical_quantity: number;
+  typical_unit: string;
+  interval_days: number;
+  /** YYYY-MM-DD, local date. */
+  last_bought_at: string;
+  checked: boolean;
+}
+
+export interface SmartListStore {
+  id: string;
+  name: string | null;
+  logo: string | null;
+  total: number;
+  /** How many of the list's items it has a price for. */
+  covered: number;
+}
+
+export interface SmartList {
+  items: SmartListItem[];
+  /** Best first: most items covered, then cheapest. */
+  stores: SmartListStore[];
+  saving: number | null;
+  warning: { count: number; since: string } | null;
+  /** Purchases (distinct days) of the most bought item, 0–3. Below 3 the list can't start yet. */
+  progress: number;
+  /** Set when this is the copy saved on the device (no network). */
+  offline?: boolean;
 }
