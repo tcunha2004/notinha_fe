@@ -22,6 +22,32 @@ export interface Product {
   package_unit: 'g' | 'ml' | 'un' | null;
 }
 
+/** Same values as ItemCategory in notinha_api. */
+export type ItemCategory =
+  | 'HORTIFRUTI'
+  | 'CARNES'
+  | 'PEIXES E FRUTOS DO MAR'
+  | 'FRIOS'
+  | 'LATICÍNIOS'
+  | 'PADARIA'
+  | 'MERCEARIA'
+  | 'MATINAIS'
+  | 'BISCOITOS E SNACKS'
+  | 'DOCES'
+  | 'CONGELADOS'
+  | 'BEBIDAS'
+  | 'BEBIDAS ALCOÓLICAS'
+  | 'LIMPEZA'
+  | 'HIGIENE PESSOAL'
+  | 'BEBÊ'
+  | 'PET'
+  | 'BAZAR'
+  | 'MEDICAMENTOS'
+  | 'VITAMINAS E SUPLEMENTOS'
+  | 'SAÚDE'
+  | 'BELEZA'
+  | 'OUTROS';
+
 export interface PurchaseItem {
   id: string;
   purchase_id: string;
@@ -37,6 +63,8 @@ export interface PurchaseItem {
   unit_price: number;
   discount: number;
   total_amount: number;
+  /** null: not categorized (added by hand, old receipt, or the reading wasn't sure). */
+  category: ItemCategory | null;
   /** Something wasn't read, or quantity × price doesn't give the line total. */
   flagged: boolean;
   /** Unit price of the same product (same unit) in the user's previous purchase; null the first time. */
@@ -49,6 +77,8 @@ export interface ItemInput {
   product_id: string | null;
   /** "Criar novo produto": the API creates it on save and links it (wins over product_id). */
   new_product?: Omit<Product, 'id'>;
+  /** Always sent: the API reads an omitted one as "uncategorized". */
+  category: ItemCategory | null;
   quantity: number;
   unit: string;
   unit_price: number;
