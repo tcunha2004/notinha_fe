@@ -2,9 +2,12 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { categoryLabel } from '../lib/categories';
 import { renderGoogleButton } from '../lib/gis';
+import { categoryRing, categoryTotals, groupByMonth } from '../lib/purchase';
 import { getMe, loginWithGoogle, logout } from '../services/auth';
 import { products, purchases } from '../mocks/purchases';
+import type { Purchase } from '../types';
 import {
   ApiError,
   deleteItem,
@@ -47,7 +50,8 @@ beforeEach(() => {
 });
 
 function renderAt(path: string, state?: unknown) {
-  const entry = { pathname: path, state };
+  const [pathname = '', search] = path.split('?');
+  const entry = { pathname, search: search ? `?${search}` : '', state };
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />);
 }
 
@@ -58,6 +62,7 @@ describe('routes render without crashing', () => {
     ['/purchases/p1/review', 'Nota lida'],
     ['/purchases', 'Compras'],
     ['/products', 'Produtos'],
+    ['/categories', 'Categorias'],
     ['/purchases/p2', 'Hortifruti Sol Nascente'],
   ])('%s', async (path, heading) => {
     renderAt(path);
@@ -68,6 +73,14 @@ describe('routes render without crashing', () => {
     renderAt('/purchases/p1/review/items/p1-i8');
     expect(await screen.findByRole('dialog', { name: 'Editar item' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Produto Pão francês' })).toBeInTheDocument();
+  });
+
+  it('review rows show each item category', async () => {
+    renderAt('/purchases/p1/review');
+    const bread = await screen.findByRole('link', { name: /Pão francês/ });
+    expect(within(bread).getByText(/^Padaria · /)).toBeInTheDocument();
+    const rice = screen.getByRole('link', { name: /Arroz tipo 1/ });
+    expect(within(rice).getByText(/^Sem categoria · /)).toBeInTheDocument();
   });
 
   it('/products/:productKey opens the product sheet', async () => {
@@ -349,6 +362,97 @@ describe('sending a receipt', () => {
   });
 });
 
+describe('home categories card', () => {
+  it('home shows the month categories card linking to the history', async () => {
+    renderAt('/');
+    const card = await screen.findByRole('link', { name: /^Categorias em novembro: / });
+    expect(card).toHaveAttribute('href', '/categories');
+    const [month] = groupByMonth(purchases);
+    const [top] = categoryRing(month?.purchases ?? []);
+    expect(card).toHaveAccessibleName(
+      expect.stringContaining(`${categoryLabel(top?.category ?? null)} R$`),
+    );
+  });
+
+  it('home hides the card when the month has no categorized item', async () => {
+    const bare = purchases.map((p) => ({
+      ...p,
+      items: p.items.map((i) => ({ ...i, category: null })),
+    }));
+    vi.mocked(listPurchases).mockResolvedValue(bare);
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    expect(screen.queryByRole('link', { name: /^Categorias em/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('/categories', () => {
+  // Expected values come from the same functions: the mock totals aren't hand-picked per category.
+  const [latest] = groupByMonth(purchases);
+  const top = categoryLabel(categoryRing(latest?.purchases ?? [])[0]?.category ?? null);
+  const other = categoryLabel(
+    categoryTotals(purchases).find((t) => categoryLabel(t.category) !== top)?.category ?? null,
+  );
+
+  it('opens on the biggest category of the latest month', async () => {
+    renderAt('/categories');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Categorias' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: top })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: top, pressed: true })).toBeInTheDocument();
+    // Six months of values, readable as text.
+    expect(
+      screen.getAllByText(/^(junho|julho|agosto|setembro|outubro|novembro): R\$/),
+    ).toHaveLength(6);
+  });
+
+  it('?c= picks the category, accents included', async () => {
+    renderAt('/categories?c=LATIC%C3%8DNIOS');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Laticínios' }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['FOO', 'toString'])('an unknown ?c=%s falls back to the default', async (c) => {
+    renderAt(`/categories?c=${c}`);
+    expect(await screen.findByRole('heading', { level: 2, name: top })).toBeInTheDocument();
+  });
+
+  it('tapping a filter switches the category', async () => {
+    renderAt('/categories');
+    await userEvent.click(await screen.findByRole('button', { name: other }));
+    expect(await screen.findByRole('heading', { level: 2, name: other })).toBeInTheDocument();
+  });
+
+  it('tapping a filter reuses the loaded purchases instead of fetching again', async () => {
+    renderAt('/categories');
+    await userEvent.click(await screen.findByRole('button', { name: other }));
+    await screen.findByRole('heading', { level: 2, name: other });
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+    expect(getMe).toHaveBeenCalledTimes(1);
+  });
+
+  it('the header shows the category icon next to its name', async () => {
+    renderAt('/categories?c=PET'); // never bought: no filter button shows its icon
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Pet' });
+    expect(heading.querySelector('img')).toHaveAttribute('src', '/categories/paw-prints.svg');
+  });
+
+  it('a category with nothing last month says so instead of a percentage', async () => {
+    renderAt('/categories?c=PADARIA'); // only p1 (november) has bread
+    expect(await screen.findByText('Sem gasto em outubro')).toBeInTheDocument();
+  });
+
+  it('without purchases, shows the empty state', async () => {
+    vi.mocked(listPurchases).mockResolvedValue([]);
+    renderAt('/categories');
+    expect(await screen.findByRole('heading', { name: 'Nenhuma nota ainda' })).toBeInTheDocument();
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: 'Enviar nota' })).toBeInTheDocument();
+  });
+});
+
 describe('correcting items', () => {
   it('picking another product and fixing the numbers saves both and closes the sheet', async () => {
     renderAt('/purchases/p1/review/items/p1-i8');
@@ -365,12 +469,48 @@ describe('correcting items', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(saveItem).toHaveBeenCalledWith('p1', 'p1-i8', {
       product_id: 'prod-Pão de forma',
+      category: 'PADARIA',
       quantity: 0.412,
       unit: 'UN',
       unit_price: 15.9,
       discount: 0,
     });
     expect(getPurchase).toHaveBeenCalledTimes(2); // reloaded: totals and status refresh
+  });
+
+  it('the edit sheet changes the category and keeps it when only the quantity changes', async () => {
+    vi.mocked(saveItem).mockResolvedValue(purchases[0] as Purchase);
+    renderAt('/purchases/p1/review/items/p1-i8');
+    const sheet = await screen.findByRole('dialog', { name: 'Editar item' });
+
+    // Unchanged category is still sent.
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Salvar item' }));
+    await waitFor(() =>
+      expect(saveItem).toHaveBeenCalledWith(
+        'p1',
+        'p1-i8',
+        expect.objectContaining({ category: 'PADARIA' }),
+      ),
+    );
+  });
+
+  it('the category picker is a step inside the edit sheet', async () => {
+    renderAt('/purchases/p1/review/items/p1-i8');
+    const sheet = await screen.findByRole('dialog', { name: 'Editar item' });
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Categoria Padaria' }));
+    expect(
+      within(sheet).getByRole('button', { name: 'Padaria', pressed: true }),
+    ).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Doces' }));
+    const field = within(sheet).getByRole('button', { name: 'Categoria Doces' });
+    expect(field).toHaveFocus();
+  });
+
+  it('Escape in the category picker goes back to the form, keeping the sheet open', async () => {
+    renderAt('/purchases/p1/review/items/p1-i8');
+    await userEvent.click(await screen.findByRole('button', { name: 'Categoria Padaria' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Categoria Padaria' })).toHaveFocus();
   });
 
   it('Escape in the picker goes back to the form, keeping the sheet open', async () => {
@@ -421,6 +561,7 @@ describe('correcting items', () => {
         package_size: 1,
         package_unit: 'un',
       },
+      category: null,
       quantity: 1,
       unit: 'UN',
       unit_price: 0.1,

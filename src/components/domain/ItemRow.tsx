@@ -1,14 +1,17 @@
 import { TriangleAlert } from 'lucide-react';
+import { categoryLabel } from '../../lib/categories';
 import { formatCurrency, formatDiscount, formatQuantity, formatUnit } from '../../lib/format';
 import { itemTitle } from '../../lib/purchase';
 import type { PurchaseItem } from '../../types';
 import { cn } from '../../lib/cn';
 import { ListRow } from '../ui/ListRow';
+import { CategoryIcon } from './CategoryIcon';
 import { PriceTrend } from './PriceTrend';
 
-/** "2 un × R$ 8,49 · −R$ 0,20 · confira o valor" */
+/** "Padaria · 2 un × R$ 8,49 · −R$ 0,20 · confira o valor" */
 function itemDetail(item: PurchaseItem) {
   const parts = [
+    categoryLabel(item.category),
     `${formatQuantity(item.quantity, item.unit)} ${formatUnit(item.unit)} × ${formatCurrency(item.unit_price)}`,
   ];
   if (item.discount) parts.push(formatDiscount(item.discount));
@@ -22,6 +25,7 @@ export function ItemRow({ item, to }: { item: PurchaseItem; to?: string }) {
       to={to}
       preventScrollReset
       alert={item.flagged}
+      leading={<CategoryIcon category={item.category} size="sm" />}
       title={
         <>
           {itemTitle(item)}

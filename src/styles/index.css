@@ -86,6 +86,18 @@
   }
 }
 
+/* Category ring: by rank in the month (1 = biggest), never by category.
+   `static`: picked with a var() built at runtime, so Tailwind must emit them even if no class uses them. */
+@theme static {
+  --color-categoria-1: #e5484d;
+  --color-categoria-2: #30a46c;
+  --color-categoria-3: #0090ff;
+  --color-categoria-4: #f2a12c;
+  --color-categoria-5: #8e4ec6;
+  --color-categoria-6: #12a594;
+  --color-categoria-7: #d6409f;
+}
+
 @layer base {
   /* Light is always the default; dark only when the user picks it (ThemeToggle). */
   :root[data-tema='escuro'] {
@@ -102,6 +114,13 @@
     --color-preco-desce: #2bd97a;
     --color-etiqueta: #0c2618;
     --color-sobre-etiqueta: #2bd97a;
+    --color-categoria-1: #ff6369;
+    --color-categoria-2: #3dd68c;
+    --color-categoria-3: #52a9ff;
+    --color-categoria-4: #ffca16;
+    --color-categoria-5: #bf7af0;
+    --color-categoria-6: #0bd8b6;
+    --color-categoria-7: #ff8dcc;
     color-scheme: dark;
   }
   html {

@@ -2,6 +2,7 @@ import { LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Navigate, useFetcher, useNavigate, useParams } from 'react-router';
 import { usePurchase, type itemAction } from '../app/loaders';
+import { CategoryField, CategoryPicker } from '../components/domain/CategoryPicker';
 import {
   ProductField,
   ProductPicker,
@@ -18,7 +19,7 @@ import {
   formatUnit,
   parseDecimal,
 } from '../lib/format';
-import type { PurchaseItem, Unit } from '../types';
+import type { ItemCategory, PurchaseItem, Unit } from '../types';
 
 const UNITS = ['UN', 'KG', 'L'] as const satisfies readonly Unit[];
 
@@ -44,18 +45,22 @@ function ItemForm({ item, onClose }: { item?: PurchaseItem; onClose: () => void 
   const failed = fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data;
 
   const [product, setProduct] = useState<ProductChoice | null>(item?.product ?? null);
-  // The product picker is a step inside this sheet; the form keeps its values meanwhile.
-  const [picking, setPicking] = useState(false);
+  const [category, setCategory] = useState<ItemCategory | null>(item?.category ?? null);
+  // Each picker is a step inside this sheet; the form keeps its values meanwhile.
+  const [picking, setPicking] = useState<'product' | 'category' | null>(null);
   const productField = useRef<HTMLButtonElement>(null);
-  const backFromPicker = useRef(false);
+  const categoryField = useRef<HTMLButtonElement>(null);
+  const backFrom = useRef<typeof picking>(null);
   useEffect(() => {
     // Back on the form: focus returns to the field that opened the picker.
-    if (!picking && backFromPicker.current) productField.current?.focus();
-    backFromPicker.current = false;
+    if (picking) return;
+    if (backFrom.current === 'product') productField.current?.focus();
+    if (backFrom.current === 'category') categoryField.current?.focus();
+    backFrom.current = null;
   }, [picking]);
   const closePicker = () => {
-    backFromPicker.current = true;
-    setPicking(false);
+    backFrom.current = picking;
+    setPicking(null);
   };
   const [quantity, setQuantity] = useState(item ? formatQuantity(item.quantity, item.unit) : '1');
   const [unit, setUnit] = useState(item?.unit ?? 'UN');
@@ -74,16 +79,29 @@ function ItemForm({ item, onClose }: { item?: PurchaseItem; onClose: () => void 
   if (picking) {
     return (
       <Sheet labelledBy={titleId} onClose={onClose}>
-        <ProductPicker
-          titleId={titleId}
-          current={product}
-          onPick={(choice) => {
-            setProduct(choice);
-            closePicker();
-          }}
-          onBack={closePicker}
-          onClose={onClose}
-        />
+        {picking === 'product' ? (
+          <ProductPicker
+            titleId={titleId}
+            current={product}
+            onPick={(choice) => {
+              setProduct(choice);
+              closePicker();
+            }}
+            onBack={closePicker}
+            onClose={onClose}
+          />
+        ) : (
+          <CategoryPicker
+            titleId={titleId}
+            current={category}
+            onPick={(choice) => {
+              setCategory(choice);
+              closePicker();
+            }}
+            onBack={closePicker}
+            onClose={onClose}
+          />
+        )}
       </Sheet>
     );
   }
@@ -105,6 +123,7 @@ function ItemForm({ item, onClose }: { item?: PurchaseItem; onClose: () => void 
                   package_unit: product.package_unit,
                 },
               }),
+              category,
               quantity: parseDecimal(quantity),
               unit,
               unit_price: parseDecimal(unitPrice),
@@ -136,7 +155,16 @@ function ItemForm({ item, onClose }: { item?: PurchaseItem; onClose: () => void 
           )}
 
           <fieldset disabled={saving} className="contents">
-            <ProductField ref={productField} choice={product} onOpen={() => setPicking(true)} />
+            <ProductField
+              ref={productField}
+              choice={product}
+              onOpen={() => setPicking('product')}
+            />
+            <CategoryField
+              ref={categoryField}
+              category={category}
+              onOpen={() => setPicking('category')}
+            />
             <div className="grid grid-cols-2 gap-3">
               <TextField
                 label="Quantidade"

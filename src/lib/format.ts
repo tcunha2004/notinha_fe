@@ -1,5 +1,10 @@
 const LOCALE = 'pt-BR';
 const currency = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'BRL' });
+const wholeCurrency = new Intl.NumberFormat(LOCALE, {
+  style: 'currency',
+  currency: 'BRL',
+  maximumFractionDigits: 0,
+});
 const decimal = new Intl.NumberFormat(LOCALE, {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -11,6 +16,9 @@ const monthYear = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeri
 
 /** R$ 1.248,90 (Intl puts a no-break space after "R$") */
 export const formatCurrency = (value: number) => currency.format(value);
+
+/** R$ 1.249: no cents, for tight spots like chart columns. */
+export const formatWholeCurrency = (value: number) => wholeCurrency.format(value);
 
 /** 15,90 (no currency symbol, as printed on receipts) */
 export const formatDecimal = (value: number) => decimal.format(value);
@@ -45,6 +53,9 @@ export function formatPurchaseDate(iso: string, { withTime = false } = {}, now =
   const day = `${date.getDate()} ${shortMonth.format(date).replace('.', '')}`;
   return withTime ? `${day}, ${hhmm}` : day;
 }
+
+/** "nov" (no trailing dot) */
+export const formatShortMonth = (date: Date) => shortMonth.format(date).replace('.', '');
 
 /** "novembro" */
 export const formatMonth = (date: Date) => month.format(date);

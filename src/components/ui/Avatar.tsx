@@ -6,6 +6,7 @@ const sizes = {
   xs: 'size-6 text-[10px]',
   sm: 'size-8 text-[12px]',
   md: 'size-11 text-[15px]',
+  ml: 'size-13 text-[17px]',
   lg: 'size-16 text-[22px]',
 };
 

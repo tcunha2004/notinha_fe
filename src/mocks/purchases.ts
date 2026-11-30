@@ -1,5 +1,6 @@
 // Test fixtures shaped like the API's GET /purchases answer (newest first).
 import type {
+  ItemCategory,
   PaymentMethod,
   Product,
   Purchase,
@@ -71,31 +72,32 @@ function items(purchaseId: string, seeds: ItemSeed[]): PurchaseItem[] {
     total_amount,
     flagged: false,
     previous_unit_price: null,
+    category: null,
     ...extra,
   }));
 }
 
-const CATALOG: [raw: string, name: string][] = [
-  ['ACUCAR REFINADO 1KG', 'Açúcar refinado 1kg'],
-  ['OLEO SOJA 900ML', 'Óleo de soja 900ml'],
-  ['MACARRAO ESPAGUETE 500G', 'Macarrão espaguete 500g'],
-  ['MOLHO TOMATE 340G', 'Molho de tomate 340g'],
-  ['SABAO PO 1KG', 'Sabão em pó 1kg'],
-  ['PAPEL HIGIENICO 12UN', 'Papel higiênico 12un'],
-  ['IOGURTE NATURAL 170G', 'Iogurte natural 170g'],
-  ['QUEIJO MUSSARELA 200G', 'Queijo muçarela 200g'],
-  ['PRESUNTO FATIADO 200G', 'Presunto fatiado 200g'],
-  ['MANTEIGA 200G', 'Manteiga 200g'],
-  ['REFRIGERANTE 2L', 'Refrigerante 2L'],
-  ['SUCO UVA 1L', 'Suco de uva 1L'],
-  ['BISCOITO CREAM CRACKER', 'Biscoito cream cracker'],
-  ['FARINHA TRIGO 1KG', 'Farinha de trigo 1kg'],
-  ['SAL REFINADO 1KG', 'Sal refinado 1kg'],
-  ['AGUA SANITARIA 1L', 'Água sanitária 1L'],
-  ['SHAMPOO 350ML', 'Shampoo 350ml'],
-  ['CREME DENTAL 90G', 'Creme dental 90g'],
-  ['ACHOCOLATADO 400G', 'Achocolatado 400g'],
-  ['FRANGO FILE 1KG', 'Filé de frango 1kg'],
+const CATALOG: [raw: string, name: string, category: ItemCategory][] = [
+  ['ACUCAR REFINADO 1KG', 'Açúcar refinado 1kg', 'MERCEARIA'],
+  ['OLEO SOJA 900ML', 'Óleo de soja 900ml', 'MERCEARIA'],
+  ['MACARRAO ESPAGUETE 500G', 'Macarrão espaguete 500g', 'MERCEARIA'],
+  ['MOLHO TOMATE 340G', 'Molho de tomate 340g', 'MERCEARIA'],
+  ['SABAO PO 1KG', 'Sabão em pó 1kg', 'LIMPEZA'],
+  ['PAPEL HIGIENICO 12UN', 'Papel higiênico 12un', 'HIGIENE PESSOAL'],
+  ['IOGURTE NATURAL 170G', 'Iogurte natural 170g', 'LATICÍNIOS'],
+  ['QUEIJO MUSSARELA 200G', 'Queijo muçarela 200g', 'LATICÍNIOS'],
+  ['PRESUNTO FATIADO 200G', 'Presunto fatiado 200g', 'FRIOS'],
+  ['MANTEIGA 200G', 'Manteiga 200g', 'LATICÍNIOS'],
+  ['REFRIGERANTE 2L', 'Refrigerante 2L', 'BEBIDAS'],
+  ['SUCO UVA 1L', 'Suco de uva 1L', 'BEBIDAS'],
+  ['BISCOITO CREAM CRACKER', 'Biscoito cream cracker', 'BISCOITOS E SNACKS'],
+  ['FARINHA TRIGO 1KG', 'Farinha de trigo 1kg', 'MERCEARIA'],
+  ['SAL REFINADO 1KG', 'Sal refinado 1kg', 'MERCEARIA'],
+  ['AGUA SANITARIA 1L', 'Água sanitária 1L', 'LIMPEZA'],
+  ['SHAMPOO 350ML', 'Shampoo 350ml', 'HIGIENE PESSOAL'],
+  ['CREME DENTAL 90G', 'Creme dental 90g', 'HIGIENE PESSOAL'],
+  ['ACHOCOLATADO 400G', 'Achocolatado 400g', 'MATINAIS'],
+  ['FRANGO FILE 1KG', 'Filé de frango 1kg', 'CARNES'],
 ];
 
 /** Plausible items for purchases without a detailed list. Sums to `total` to the cent. */
@@ -109,7 +111,11 @@ function generatedItems(purchaseId: string, count: number, total: number): Purch
     const cents = i === count - 1 ? remaining : Math.floor((totalCents * weight) / weightSum);
     remaining -= cents;
     const quantity = cents % 2 === 0 && cents > 600 ? 2 : 1;
-    const [raw, name] = CATALOG[(i * 3 + count) % CATALOG.length] ?? ['ITEM', 'Item'];
+    const [raw, name, category] = CATALOG[(i * 3 + count) % CATALOG.length] ?? [
+      'ITEM',
+      'Item',
+      'OUTROS',
+    ];
     return {
       id: `${purchaseId}-i${i + 1}`,
       purchase_id: purchaseId,
@@ -124,6 +130,7 @@ function generatedItems(purchaseId: string, count: number, total: number): Purch
       total_amount: cents / 100,
       flagged: false,
       previous_unit_price: null,
+      category,
     };
   });
 }
@@ -233,10 +240,10 @@ export const purchases: Purchase[] = withPreviousPrices(
         ['FEIJAO CARIOCA 1KG', 'Feijão carioca 1kg', 2, 'UN', 8.49, 16.98],
         ['LEITE INTEGRAL 1L', 'Leite integral 1L', 6, 'UN', 4.79, 28.74],
         ['CAFE TORRADO 500G', 'Café torrado 500g', 1, 'UN', 19.9, 19.9],
-        ['BANANA PRATA KG', 'Banana prata', 1.235, 'KG', 6.99, 8.63],
+        ['BANANA PRATA KG', 'Banana prata', 1.235, 'KG', 6.99, 8.63, { category: 'HORTIFRUTI' }],
         ['OVOS BRANCOS 12UN', 'Ovos brancos 12un', 1, 'UN', 13.49, 13.49],
         ['DET LIQ 500ML', 'Detergente líquido 500ml', 3, 'UN', 2.59, 7.27, { discount: 0.5 }],
-        ['PAO FRANCES KG', 'Pão francês', 0.412, 'KG', 15.9, 6.55],
+        ['PAO FRANCES KG', 'Pão francês', 0.412, 'KG', 15.9, 6.55, { category: 'PADARIA' }],
       ]),
     },
     {

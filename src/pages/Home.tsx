@@ -1,5 +1,6 @@
 import { Link, useLoaderData } from 'react-router';
 import type { purchasesLoader } from '../app/loaders';
+import { CategoryCard } from '../components/domain/CategoryCard';
 import { HeaderActions } from '../components/domain/HeaderActions';
 import { Logo } from '../components/domain/Logo';
 import { PurchaseRow } from '../components/domain/PurchaseRow';
@@ -39,6 +40,8 @@ export function Home() {
               {formatCurrency(month.average)}
             </p>
           </section>
+
+          <CategoryCard month={month} className="mt-7" />
 
           <section aria-labelledby="recent-title" className="mt-9">
             <SectionHeader
