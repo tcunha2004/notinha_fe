@@ -7,6 +7,8 @@ import { renderGoogleButton } from '../lib/gis';
 import { categoryRing, categoryTotals, groupByMonth } from '../lib/purchase';
 import { getMe, loginWithGoogle, logout } from '../services/auth';
 import { products, purchases } from '../mocks/purchases';
+import { smartList } from '../mocks/smartList';
+import { clearSmartList, dismissWarning, getSmartList, setItemChecked } from '../services/smartList';
 import type { Purchase } from '../types';
 import {
   ApiError,
@@ -23,6 +25,12 @@ import { routes } from './router';
 
 vi.mock('../services/auth', () => ({ getMe: vi.fn(), loginWithGoogle: vi.fn(), logout: vi.fn() }));
 vi.mock('../lib/gis', () => ({ renderGoogleButton: vi.fn() }));
+vi.mock('../services/smartList', () => ({
+  getSmartList: vi.fn(),
+  setItemChecked: vi.fn(),
+  dismissWarning: vi.fn(),
+  clearSmartList: vi.fn(),
+}));
 vi.mock('../services/purchases', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/purchases')>()),
   listPurchases: vi.fn(),
@@ -46,6 +54,7 @@ beforeEach(() => {
   vi.mocked(renderGoogleButton).mockResolvedValue();
   vi.mocked(listPurchases).mockResolvedValue(purchases);
   vi.mocked(listProducts).mockResolvedValue(products);
+  vi.mocked(getSmartList).mockResolvedValue(smartList);
   vi.mocked(getPurchase).mockImplementation(async (id) => purchases.find((p) => p.id === id));
 });
 
@@ -63,6 +72,7 @@ describe('routes render without crashing', () => {
     ['/purchases', 'Compras'],
     ['/products', 'Produtos'],
     ['/categories', 'Categorias'],
+    ['/smart-list', 'Lista Inteligente'],
     ['/purchases/p2', 'Hortifruti Sol Nascente'],
   ])('%s', async (path, heading) => {
     renderAt(path);
@@ -676,5 +686,121 @@ describe('theme', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Usar tema claro' }));
     expect(document.documentElement.dataset.tema).toBeUndefined();
     expect(localStorage.getItem('notinha:tema')).toBeNull();
+  });
+});
+
+describe('Lista Inteligente', () => {
+  const checked = {
+    ...smartList,
+    items: smartList.items.map((i) => (i.id === 'leite' ? { ...i, checked: true } : i)),
+  };
+  const warned = { ...smartList, warning: { count: 5, since: '2026-11-14T21:00:00-03:00' } };
+
+  it('shows the cheapest store and the items by category, with facts only', async () => {
+    renderAt('/smart-list');
+    expect(await screen.findByText('Mais barato no Assaí')).toBeInTheDocument();
+    expect(screen.getByText('R$ 7,50 a menos que no EPA')).toBeInTheDocument();
+    expect(screen.getByText('todos os 4 itens')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Laticínios' })).toBeInTheDocument();
+    expect(screen.queryByText(/acabou|acaba em/i)).not.toBeInTheDocument();
+  });
+
+  it('checks an item off and shrinks the store card', async () => {
+    renderAt('/smart-list');
+    await screen.findByText('Mais barato no Assaí');
+    // After the action the loader reloads: the API then says it's checked.
+    vi.mocked(getSmartList).mockResolvedValue(checked);
+    await userEvent.click(screen.getByRole('button', { name: 'Riscar Leite integral' }));
+    expect(setItemChecked).toHaveBeenCalledWith('leite', true);
+    expect(
+      await screen.findByRole('button', { name: 'Desmarcar Leite integral' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Mais barato no Assaí')).not.toBeInTheDocument();
+    expect(screen.getByText('Assaí · R$ 79,90')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No carrinho' })).toBeInTheDocument();
+    expect(screen.getByText('4 itens · 1 no carrinho')).toBeInTheDocument();
+  });
+
+  it('moves the row at the tap, before the API answers', async () => {
+    vi.mocked(setItemChecked).mockReturnValue(new Promise(() => {}));
+    renderAt('/smart-list');
+    await userEvent.click(await screen.findByRole('button', { name: 'Riscar Leite integral' }));
+    expect(screen.getByRole('button', { name: 'Desmarcar Leite integral' })).toBeInTheDocument();
+  });
+
+  it('keeps working without signal: no session check after a tap, no error page', async () => {
+    renderAt('/smart-list');
+    await screen.findByText('Mais barato no Assaí');
+    vi.mocked(getMe).mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.mocked(getSmartList).mockResolvedValue({ ...checked, offline: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Riscar Leite integral' }));
+    expect(await screen.findByText('Última versão salva no aparelho')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Desmarcar Leite integral' })).toBeInTheDocument();
+  });
+
+  it('shows the missing-receipt warning and dismisses it', async () => {
+    vi.mocked(getSmartList).mockResolvedValue(warned);
+    renderAt('/smart-list');
+    // The tab bar and the sidebar also have an "Enviar nota": look inside the notice.
+    const notice = await screen.findByRole('region', { name: 'Falta a nota de sábado' });
+    expect(within(notice).getByRole('link', { name: 'Enviar nota' })).toHaveAttribute(
+      'href',
+      '/scan',
+    );
+    await userEvent.click(within(notice).getByRole('button', { name: 'Não tenho a nota' }));
+    expect(dismissWarning).toHaveBeenCalled();
+  });
+
+  it('keeps the screen when dismissing fails (no signal)', async () => {
+    vi.mocked(getSmartList).mockResolvedValue(warned);
+    vi.mocked(dismissWarning).mockRejectedValue(new TypeError('Failed to fetch'));
+    renderAt('/smart-list');
+    await userEvent.click(await screen.findByRole('button', { name: 'Não tenho a nota' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Lista Inteligente' }),
+    ).toBeInTheDocument();
+  });
+
+  it('explains itself until there is enough data', async () => {
+    vi.mocked(getSmartList).mockResolvedValue({
+      ...smartList,
+      items: [],
+      stores: [],
+      saving: null,
+      progress: 2,
+    });
+    renderAt('/smart-list');
+    expect(await screen.findByText('2 de 3 notas · envie mais 1 para começar')).toBeInTheDocument();
+  });
+
+  it('shows listed items even while the receipts alone are not enough', async () => {
+    // 2 receipts + 1 hand check already make an item predictable.
+    vi.mocked(getSmartList).mockResolvedValue({ ...smartList, progress: 2 });
+    renderAt('/smart-list');
+    expect(
+      await screen.findByRole('button', { name: 'Riscar Leite integral' }),
+    ).toBeInTheDocument();
+  });
+
+  it('says there is nothing for now when the data is enough but nothing is due', async () => {
+    vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [], progress: 3 });
+    renderAt('/smart-list');
+    expect(
+      await screen.findByText('Nada por agora · a gente avisa quando algo estiver acabando'),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['/', '/smart-list'])('has a tab on %s', async (path) => {
+    renderAt(path);
+    expect(await screen.findByRole('link', { name: 'Lista' })).toHaveAttribute(
+      'href',
+      '/smart-list',
+    );
+  });
+
+  it('logging out forgets the list saved on the device', async () => {
+    renderAt('/smart-list');
+    await userEvent.click(await screen.findByRole('button', { name: 'Sair' }));
+    await waitFor(() => expect(clearSmartList).toHaveBeenCalled());
   });
 });
