@@ -1,4 +1,4 @@
-import type { Product, Purchase, PurchaseItem } from '../types';
+import type { ItemCategory, Product, Purchase, PurchaseItem } from '../types';
 import { formatCurrency, formatPackage, formatPurchaseDate, formatUnit } from './format';
 
 /** Sums money in integer cents to dodge floating-point drift. */
@@ -249,4 +249,86 @@ export function trendSentence(item: PurchaseItem) {
   if (!change) return null;
   const amount = formatCurrency(Math.abs(change));
   return `${amount} ${change > 0 ? 'mais caro' : 'mais barato'} por ${formatUnit(item.unit)} que na compra anterior`;
+}
+
+export interface CategoryTotal {
+  category: ItemCategory;
+  total: number;
+}
+
+/** Uncategorized items count as OUTROS in every aggregation. */
+const bucketOf = (item: PurchaseItem): ItemCategory => item.category ?? 'OUTROS';
+
+/** What was spent per category, biggest first and OUTROS always last; zero totals left out. */
+export function categoryTotals(purchases: Purchase[]): CategoryTotal[] {
+  const amounts = new Map<ItemCategory, number[]>();
+  for (const item of purchases.flatMap((p) => p.items)) {
+    const category = bucketOf(item);
+    amounts.set(category, [...(amounts.get(category) ?? []), item.total_amount]);
+  }
+  const last = (t: CategoryTotal) => Number(t.category === 'OUTROS');
+  return [...amounts]
+    .map(([category, values]) => ({ category, total: sumAmounts(values) }))
+    .filter((t) => t.total > 0)
+    .sort((a, b) => last(a) - last(b) || b.total - a.total);
+}
+
+const RING_SLICES = 7;
+
+/** The ring's slices: the 7 biggest categories, then everything else together as OUTROS,
+ *  so the slices always add up to every item. */
+export function categoryRing(purchases: Purchase[]): CategoryTotal[] {
+  const totals = categoryTotals(purchases);
+  const named = totals.filter((t) => t.category !== 'OUTROS');
+  const slices = named.slice(0, RING_SLICES);
+  const rest = sumAmounts(totals.filter((t) => !slices.includes(t)).map((t) => t.total));
+  return rest > 0 ? [...slices, { category: 'OUTROS', total: rest }] : slices;
+}
+
+export interface MonthTotal {
+  key: string;
+  date: Date;
+  total: number;
+}
+
+/** The 6 calendar months ending at `endKey` ("2026-11"), oldest first, empty months included. */
+export function categoryHistory(
+  purchases: Purchase[],
+  category: ItemCategory,
+  endKey: string,
+): MonthTotal[] {
+  const [year = 0, month = 1] = endKey.split('-').map(Number);
+  return [5, 4, 3, 2, 1, 0].map((back) => {
+    const first = new Date(year, month - 1 - back, 1);
+    const key = `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}`;
+    const items = purchases
+      .filter((p) => p.purchased_at.startsWith(key))
+      .flatMap((p) => p.items)
+      .filter((item) => bucketOf(item) === category);
+    return {
+      key,
+      date: new Date(`${key}-01T00:00:00`),
+      total: sumAmounts(items.map((item) => item.total_amount)),
+    };
+  });
+}
+
+/** Rounded % from previous to current; null when there's nothing to compare with. */
+export const percentChange = (current: number, previous: number) =>
+  previous === 0 ? null : Math.round(((current - previous) / previous) * 100);
+
+/** Pushes ascending angles (degrees) at least `gap` apart, around the circle too,
+ *  moving them as little as it can. Needs angles.length * gap <= 360. */
+export function spreadAngles(angles: number[], gap: number): number[] {
+  const out = [...angles];
+  const at = (i: number) => out[i] as number; // every index below is in range
+  const last = out.length - 1;
+  for (let i = 1; i <= last; i++) out[i] = Math.max(at(i), at(i - 1) + gap);
+  // Too far round: the last one would crowd the first. Pull everything back from the end.
+  const overflow = last > 0 ? at(last) - (at(0) + 360 - gap) : 0;
+  if (overflow > 0) {
+    out[last] = at(last) - overflow;
+    for (let i = last - 1; i >= 0; i--) out[i] = Math.min(at(i), at(i + 1) - gap);
+  }
+  return out;
 }

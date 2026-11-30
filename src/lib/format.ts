@@ -46,6 +46,9 @@ export function formatPurchaseDate(iso: string, { withTime = false } = {}, now =
   return withTime ? `${day}, ${hhmm}` : day;
 }
 
+/** "nov" (no trailing dot) */
+export const formatShortMonth = (date: Date) => shortMonth.format(date).replace('.', '');
+
 /** "novembro" */
 export const formatMonth = (date: Date) => month.format(date);
 
