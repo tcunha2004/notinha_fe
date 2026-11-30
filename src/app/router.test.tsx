@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderGoogleButton } from '../lib/gis';
 import { getMe, loginWithGoogle, logout } from '../services/auth';
 import { products, purchases } from '../mocks/purchases';
+import type { Purchase } from '../types';
 import {
   ApiError,
   deleteItem,
@@ -373,12 +374,48 @@ describe('correcting items', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(saveItem).toHaveBeenCalledWith('p1', 'p1-i8', {
       product_id: 'prod-Pão de forma',
+      category: 'PADARIA',
       quantity: 0.412,
       unit: 'UN',
       unit_price: 15.9,
       discount: 0,
     });
     expect(getPurchase).toHaveBeenCalledTimes(2); // reloaded: totals and status refresh
+  });
+
+  it('the edit sheet changes the category and keeps it when only the quantity changes', async () => {
+    vi.mocked(saveItem).mockResolvedValue(purchases[0] as Purchase);
+    renderAt('/purchases/p1/review/items/p1-i8');
+    const sheet = await screen.findByRole('dialog', { name: 'Editar item' });
+
+    // Unchanged category is still sent.
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Salvar item' }));
+    await waitFor(() =>
+      expect(saveItem).toHaveBeenCalledWith(
+        'p1',
+        'p1-i8',
+        expect.objectContaining({ category: 'PADARIA' }),
+      ),
+    );
+  });
+
+  it('the category picker is a step inside the edit sheet', async () => {
+    renderAt('/purchases/p1/review/items/p1-i8');
+    const sheet = await screen.findByRole('dialog', { name: 'Editar item' });
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Categoria Padaria' }));
+    expect(
+      within(sheet).getByRole('button', { name: 'Padaria', pressed: true }),
+    ).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Doces' }));
+    const field = within(sheet).getByRole('button', { name: 'Categoria Doces' });
+    expect(field).toHaveFocus();
+  });
+
+  it('Escape in the category picker goes back to the form, keeping the sheet open', async () => {
+    renderAt('/purchases/p1/review/items/p1-i8');
+    await userEvent.click(await screen.findByRole('button', { name: 'Categoria Padaria' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Categoria Padaria' })).toHaveFocus();
   });
 
   it('Escape in the picker goes back to the form, keeping the sheet open', async () => {
@@ -429,6 +466,7 @@ describe('correcting items', () => {
         package_size: 1,
         package_unit: 'un',
       },
+      category: null,
       quantity: 1,
       unit: 'UN',
       unit_price: 0.1,
