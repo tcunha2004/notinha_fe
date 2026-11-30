@@ -44,14 +44,6 @@
   /* Shelf price tag (Produtos): a quiet green band with deep-green numbers. */
   --color-etiqueta: #e7faef;
   --color-sobre-etiqueta: #003d1e;
-  /* Category ring: by rank in the month (1 = biggest), never by category. */
-  --color-categoria-1: #e5484d;
-  --color-categoria-2: #30a46c;
-  --color-categoria-3: #0090ff;
-  --color-categoria-4: #f2a12c;
-  --color-categoria-5: #8e4ec6;
-  --color-categoria-6: #12a594;
-  --color-categoria-7: #d6409f;
 
   --font-sans: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -92,6 +84,18 @@
       opacity: 0;
     }
   }
+}
+
+/* Category ring: by rank in the month (1 = biggest), never by category.
+   `static`: picked with a var() built at runtime, so Tailwind must emit them even if no class uses them. */
+@theme static {
+  --color-categoria-1: #e5484d;
+  --color-categoria-2: #30a46c;
+  --color-categoria-3: #0090ff;
+  --color-categoria-4: #f2a12c;
+  --color-categoria-5: #8e4ec6;
+  --color-categoria-6: #12a594;
+  --color-categoria-7: #d6409f;
 }
 
 @layer base {
