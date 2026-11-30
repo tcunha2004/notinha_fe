@@ -56,26 +56,45 @@ const sendCheck = (id: string, checked: boolean) =>
     method: checked ? 'POST' : 'DELETE',
   });
 
+/** false = the API couldn't be reached. */
 async function sendPending() {
   for (const [id, checked] of Object.entries(pending())) {
     const response = await sendCheck(id, checked);
     // Can't reach it, or logged out: keep this one and the rest.
-    if (unreachable(response) || response.status === 401) return;
+    if (unreachable(response)) return false;
+    if (response.status === 401) break;
     settle(id, checked); // sent, or the item is gone (404): nothing left to resend
   }
+  return true;
+}
+
+function savedCopy(): SmartList | null {
+  const copy = read<SmartList>(COPY);
+  return copy && { ...withPending(copy), offline: true };
 }
 
 /** Sends what's pending, then reads the list. Without network: the saved copy, `offline: true`. */
 export async function getSmartList(): Promise<SmartList> {
-  await sendPending();
+  // Already unreachable: don't wait for a second time limit when there's a copy to show.
+  if (!(await sendPending())) {
+    const copy = savedCopy();
+    if (copy) return copy;
+  }
   const response = await attempt('/smart_list');
   if (response instanceof Response && response.ok) {
-    const list = (await response.json()) as SmartList;
-    write(COPY, list);
-    return withPending(list);
+    try {
+      const list = (await response.json()) as SmartList;
+      write(COPY, list);
+      return withPending(list);
+    } catch (error) {
+      // Cut off midway (weak signal, time limit).
+      const copy = savedCopy();
+      if (copy) return copy;
+      throw error;
+    }
   }
-  const copy = unreachable(response) ? read<SmartList>(COPY) : null;
-  if (copy) return { ...withPending(copy), offline: true };
+  const copy = unreachable(response) ? savedCopy() : null;
+  if (copy) return copy;
   throw response instanceof Error ? response : new ApiError(response.status);
 }
 

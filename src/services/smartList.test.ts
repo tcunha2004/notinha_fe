@@ -84,6 +84,19 @@ describe('smart list service', () => {
     vi.restoreAllMocks();
   });
 
+  it('uses the copy when the answer is cut off midway', async () => {
+    await loaded(async () => new Response('{"items":', { status: 200 }));
+    expect((await getSmartList()).offline).toBe(true);
+  });
+
+  it('waits only once without signal: a failed resend goes straight to the copy', async () => {
+    const fetch = await loaded();
+    await setItemChecked('leite', true); // offline: queued
+    fetch.mockClear();
+    expect((await getSmartList()).offline).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('without a session the copy goes, but the queued checks stay for the next login', async () => {
     await loaded();
     await setItemChecked('leite', true);
