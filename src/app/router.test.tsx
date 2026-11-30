@@ -70,6 +70,14 @@ describe('routes render without crashing', () => {
     expect(screen.getByRole('button', { name: 'Produto Pão francês' })).toBeInTheDocument();
   });
 
+  it('review rows show each item category', async () => {
+    renderAt('/purchases/p1/review');
+    const bread = await screen.findByRole('link', { name: /Pão francês/ });
+    expect(within(bread).getByText(/^Padaria · /)).toBeInTheDocument();
+    const rice = screen.getByRole('link', { name: /Arroz tipo 1/ });
+    expect(within(rice).getByText(/^Sem categoria · /)).toBeInTheDocument();
+  });
+
   it('/products/:productKey opens the product sheet', async () => {
     renderAt(`/products/${encodeURIComponent('pao frances')}`);
     const sheet = await screen.findByRole('dialog', { name: 'Pão francês' });
