@@ -2,7 +2,9 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { categoryLabel } from '../lib/categories';
 import { renderGoogleButton } from '../lib/gis';
+import { categoryRing, groupByMonth } from '../lib/purchase';
 import { getMe, loginWithGoogle, logout } from '../services/auth';
 import { products, purchases } from '../mocks/purchases';
 import type { Purchase } from '../types';
@@ -355,6 +357,30 @@ describe('sending a receipt', () => {
     processing();
     vi.mocked(getMe).mockResolvedValue(null);
     expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+  });
+});
+
+describe('home categories card', () => {
+  it('home shows the month categories card linking to the history', async () => {
+    renderAt('/');
+    const card = await screen.findByRole('link', { name: /^Categorias em novembro: / });
+    expect(card).toHaveAttribute('href', '/categories');
+    const [month] = groupByMonth(purchases);
+    const [top] = categoryRing(month?.purchases ?? []);
+    expect(card).toHaveAccessibleName(
+      expect.stringContaining(`${categoryLabel(top?.category ?? null)} R$`),
+    );
+  });
+
+  it('home hides the card when the month has no categorized item', async () => {
+    const bare = purchases.map((p) => ({
+      ...p,
+      items: p.items.map((i) => ({ ...i, category: null })),
+    }));
+    vi.mocked(listPurchases).mockResolvedValue(bare);
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    expect(screen.queryByRole('link', { name: /^Categorias em/ })).not.toBeInTheDocument();
   });
 });
 
