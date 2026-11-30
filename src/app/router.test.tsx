@@ -842,3 +842,12 @@ describe('Home smart list card', () => {
     expect(card).toHaveAttribute('href', '/smart-list');
   });
 });
+
+it('marks items that were on the smart list, with an explanation on tap', async () => {
+  renderAt('/purchases/p1/review');
+  const star = await screen.findByRole('button', { name: 'Item da Lista Inteligente' });
+  expect(star.closest('a')).toBeNull(); // not nested in the row link
+  const balloon = screen.getByText('Estava na sua Lista Inteligente e foi riscado com esta nota.');
+  expect(balloon).toHaveAttribute('popover', 'auto');
+  expect(star).toHaveAttribute('popovertarget', balloon.id);
+});

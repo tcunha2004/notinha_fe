@@ -238,7 +238,7 @@ export const purchases: Purchase[] = withPreviousPrices(
       items: items('p1', [
         ['ARROZ T1 5KG', 'Arroz tipo 1 5kg', 1, 'UN', 27.9, 27.9],
         ['FEIJAO CARIOCA 1KG', 'Feijão carioca 1kg', 2, 'UN', 8.49, 16.98],
-        ['LEITE INTEGRAL 1L', 'Leite integral 1L', 6, 'UN', 4.79, 28.74],
+        ['LEITE INTEGRAL 1L', 'Leite integral 1L', 6, 'UN', 4.79, 28.74, { smart_list_hit: true }],
         ['CAFE TORRADO 500G', 'Café torrado 500g', 1, 'UN', 19.9, 19.9],
         ['BANANA PRATA KG', 'Banana prata', 1.235, 'KG', 6.99, 8.63, { category: 'HORTIFRUTI' }],
         ['OVOS BRANCOS 12UN', 'Ovos brancos 12un', 1, 'UN', 13.49, 13.49],
