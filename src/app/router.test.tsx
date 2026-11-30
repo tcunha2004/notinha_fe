@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { categoryLabel } from '../lib/categories';
 import { renderGoogleButton } from '../lib/gis';
-import { categoryRing, groupByMonth } from '../lib/purchase';
+import { categoryRing, categoryTotals, groupByMonth } from '../lib/purchase';
 import { getMe, loginWithGoogle, logout } from '../services/auth';
 import { products, purchases } from '../mocks/purchases';
 import type { Purchase } from '../types';
@@ -50,7 +50,8 @@ beforeEach(() => {
 });
 
 function renderAt(path: string, state?: unknown) {
-  const entry = { pathname: path, state };
+  const [pathname = '', search] = path.split('?');
+  const entry = { pathname, search: search ? `?${search}` : '', state };
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />);
 }
 
@@ -61,6 +62,7 @@ describe('routes render without crashing', () => {
     ['/purchases/p1/review', 'Nota lida'],
     ['/purchases', 'Compras'],
     ['/products', 'Produtos'],
+    ['/categories', 'Categorias'],
     ['/purchases/p2', 'Hortifruti Sol Nascente'],
   ])('%s', async (path, heading) => {
     renderAt(path);
@@ -381,6 +383,59 @@ describe('home categories card', () => {
     renderAt('/');
     await screen.findByRole('heading', { level: 1, name: 'Início' });
     expect(screen.queryByRole('link', { name: /^Categorias em/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('/categories', () => {
+  // Expected values come from the same functions: the mock totals aren't hand-picked per category.
+  const [latest] = groupByMonth(purchases);
+  const top = categoryLabel(categoryRing(latest?.purchases ?? [])[0]?.category ?? null);
+  const other = categoryLabel(
+    categoryTotals(purchases).find((t) => categoryLabel(t.category) !== top)?.category ?? null,
+  );
+
+  it('opens on the biggest category of the latest month', async () => {
+    renderAt('/categories');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Categorias' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: top })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: top, pressed: true })).toBeInTheDocument();
+    // Six months of values, readable as text.
+    expect(
+      screen.getAllByText(/^(junho|julho|agosto|setembro|outubro|novembro): R\$/),
+    ).toHaveLength(6);
+  });
+
+  it('?c= picks the category, accents included', async () => {
+    renderAt('/categories?c=LATIC%C3%8DNIOS');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Laticínios' }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(['FOO', 'toString'])('an unknown ?c=%s falls back to the default', async (c) => {
+    renderAt(`/categories?c=${c}`);
+    expect(await screen.findByRole('heading', { level: 2, name: top })).toBeInTheDocument();
+  });
+
+  it('tapping a filter switches the category', async () => {
+    renderAt('/categories');
+    await userEvent.click(await screen.findByRole('button', { name: other }));
+    expect(await screen.findByRole('heading', { level: 2, name: other })).toBeInTheDocument();
+  });
+
+  it('a category with nothing last month says so instead of a percentage', async () => {
+    renderAt('/categories?c=PADARIA'); // only p1 (november) has bread
+    expect(await screen.findByText('Sem gasto em outubro')).toBeInTheDocument();
+  });
+
+  it('without purchases, shows the empty state', async () => {
+    vi.mocked(listPurchases).mockResolvedValue([]);
+    renderAt('/categories');
+    expect(await screen.findByRole('heading', { name: 'Nenhuma nota ainda' })).toBeInTheDocument();
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: 'Enviar nota' })).toBeInTheDocument();
   });
 });
 

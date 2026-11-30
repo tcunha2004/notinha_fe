@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemCategory, Purchase, PurchaseItem } from '../types';
-import { formatShortMonth } from './format';
+import { formatShortMonth, formatWholeCurrency } from './format';
 import {
   categoryHistory,
   categoryRing,
@@ -112,4 +112,9 @@ describe('spreadAngles', () => {
 
 it('formatShortMonth', () => {
   expect(formatShortMonth(new Date('2026-11-01T00:00:00'))).toBe('nov');
+});
+
+it('formatWholeCurrency drops the cents (chart labels)', () => {
+  expect(formatWholeCurrency(0)).toBe('R$\u00a00');
+  expect(formatWholeCurrency(1234.56)).toBe('R$\u00a01.235');
 });

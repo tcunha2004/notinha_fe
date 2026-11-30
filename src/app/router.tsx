@@ -1,4 +1,5 @@
 import { Outlet, redirect, ScrollRestoration, type RouteObject } from 'react-router';
+import { Categories } from '../pages/Categories';
 import { DeletePurchaseSheet } from '../pages/DeletePurchaseSheet';
 import { EditItemSheet } from '../pages/EditItemSheet';
 import { ErrorPage } from '../pages/ErrorPage';
@@ -60,6 +61,7 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, loader: purchasesLoader, element: <Home /> },
               { path: 'purchases', loader: purchasesLoader, element: <Purchases /> },
+              { path: 'categories', loader: purchasesLoader, element: <Categories /> },
               {
                 path: 'products',
                 id: 'products',
