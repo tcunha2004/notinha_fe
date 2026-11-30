@@ -1,10 +1,15 @@
 import { Link, useLoaderData } from 'react-router';
-import type { purchasesLoader } from '../app/loaders';
+import type { homeLoader } from '../app/loaders';
 import { CategoryCard } from '../components/domain/CategoryCard';
 import { HeaderActions } from '../components/domain/HeaderActions';
 import { Logo } from '../components/domain/Logo';
 import { MonthChange } from '../components/domain/MonthChange';
 import { PurchaseRow } from '../components/domain/PurchaseRow';
+import {
+  SmartListCard,
+  SmartListEmpty,
+  SmartListWarning,
+} from '../components/domain/SmartListCard';
 import { Amount } from '../components/ui/Amount';
 import { Button } from '../components/ui/Button';
 import { SectionHeader } from '../components/ui/SectionHeader';
@@ -14,7 +19,7 @@ import { groupByMonth } from '../lib/purchase';
 const RECENT_COUNT = 4;
 
 export function Home() {
-  const purchases = useLoaderData<typeof purchasesLoader>();
+  const { purchases, smartList } = useLoaderData<typeof homeLoader>();
   // Summary covers the latest month with data (purchases come newest first).
   const months = groupByMonth(purchases);
   const [month] = months;
@@ -49,6 +54,17 @@ export function Home() {
             </div>
             <Amount value={month.total} size="hero" />
           </section>
+
+          {smartList && (
+            <div className="mt-7 flex flex-col gap-3 px-5">
+              {smartList.warning && <SmartListWarning warning={smartList.warning} />}
+              {smartList.items.length === 0 && smartList.progress < 3 ? (
+                <SmartListEmpty progress={smartList.progress} />
+              ) : (
+                <SmartListCard list={smartList} />
+              )}
+            </div>
+          )}
 
           <CategoryCard month={month} className="mt-7" />
 

@@ -804,3 +804,41 @@ describe('Lista Inteligente', () => {
     await waitFor(() => expect(clearSmartList).toHaveBeenCalled());
   });
 });
+
+describe('Home smart list card', () => {
+  it('previews the three most urgent items and the cheapest store', async () => {
+    renderAt('/');
+    // The sidebar also links "Lista Inteligente": find the card by its store line.
+    const card = await screen.findByRole('link', { name: /Mais barato no Assaí/ });
+    expect(card).toHaveAttribute('href', '/smart-list');
+    expect(within(card).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(card).getByText('+ 1 item')).toBeInTheDocument();
+    expect(within(card).getByText('Mais barato no Assaí')).toBeInTheDocument();
+  });
+
+  it('still opens when the list is unavailable', async () => {
+    vi.mocked(getSmartList).mockRejectedValue(new Error('down')); // Review Focus 5
+    renderAt('/');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();
+    expect(screen.queryByText(/Mais barato no|de 3 notas/)).not.toBeInTheDocument();
+  });
+
+  it('shows the empty state and the warning on the home too', async () => {
+    vi.mocked(getSmartList).mockResolvedValue({
+      ...smartList,
+      items: [],
+      progress: 1,
+      warning: { count: 2, since: '2026-11-14T21:00:00-03:00' },
+    });
+    renderAt('/');
+    expect(await screen.findByText('1 de 3 notas · envie mais 2 para começar')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Falta a nota de sábado' })).toBeInTheDocument();
+  });
+
+  it('says there is nothing for now', async () => {
+    vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [] });
+    renderAt('/');
+    const card = await screen.findByRole('link', { name: /Nada por agora/ });
+    expect(card).toHaveAttribute('href', '/smart-list');
+  });
+});

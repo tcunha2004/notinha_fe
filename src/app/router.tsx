@@ -17,6 +17,7 @@ import { TotalSheet } from '../pages/TotalSheet';
 import { AppShell } from './AppShell';
 import {
   deletePurchaseAction,
+  homeLoader,
   itemAction,
   loginLoader,
   logoutAction,
@@ -68,7 +69,7 @@ export const routes: RouteObject[] = [
           {
             element: <AppShell />,
             children: [
-              { index: true, loader: purchasesLoader, element: <Home /> },
+              { index: true, loader: homeLoader, element: <Home /> },
               { path: 'purchases', loader: purchasesLoader, element: <Purchases /> },
               { path: 'categories', loader: purchasesLoader, element: <Categories /> },
               {

@@ -37,6 +37,15 @@ export async function logoutAction() {
 
 export const purchasesLoader = () => listPurchases();
 
+/** The home opens even when the list can't be read: it just goes without the card. */
+export async function homeLoader() {
+  const [purchases, smartList] = await Promise.all([
+    listPurchases(),
+    getSmartList().catch(() => null),
+  ]);
+  return { purchases, smartList };
+}
+
 export async function purchaseLoader({ params }: LoaderFunctionArgs) {
   const purchase = await getPurchase(params.id ?? '');
   if (!purchase) throw new Response('Compra não encontrada', { status: 404 });
