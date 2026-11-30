@@ -72,9 +72,9 @@ describe('routes render without crashing', () => {
   it('Início compares the month with the previous one', async () => {
     renderAt('/');
     // Mocks: novembro R$ 1.248,90 vs outubro R$ 684,77.
-    // On screen only the arrow and the percentage; screen readers get the whole sentence.
-    expect((await screen.findByText('82%')).closest('p')).toHaveClass('text-preco-sobe');
-    expect(screen.getByText('82% a mais que outubro')).toHaveClass('sr-only');
+    // On screen only the arrow and the amount; screen readers get the whole sentence.
+    expect((await screen.findByText('+R$ 564,13')).closest('p')).toHaveClass('text-preco-sobe');
+    expect(screen.getByText('R$ 564,13 a mais que outubro')).toHaveClass('sr-only');
   });
 
   it('/purchases/:id/review/items/:itemId opens the edit sheet', async () => {
@@ -455,7 +455,7 @@ describe('/categories', () => {
     expect(within(list).getByText('R$ 6,55')).toBeInTheDocument();
   });
 
-  it('a category with nothing last month says so instead of a percentage', async () => {
+  it('a category with nothing last month says so instead of an amount', async () => {
     renderAt('/categories?c=PADARIA'); // only p1 (november) has bread
     expect(await screen.findByText('Sem gasto em outubro')).toBeInTheDocument();
   });

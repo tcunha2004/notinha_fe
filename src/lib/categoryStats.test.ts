@@ -6,7 +6,6 @@ import {
   categoryItems,
   categoryRing,
   categoryTotals,
-  percentChange,
   spreadAngles,
 } from './purchase';
 
@@ -99,14 +98,6 @@ describe('categoryHistory', () => {
     expect(categoryHistory(list, 'OUTROS', '2026-02').map((m) => m.total)).toEqual([
       0, 0, 0, 2, 0, 3,
     ]);
-  });
-});
-
-describe('percentChange', () => {
-  it('rounds, and is null when there is nothing to compare to', () => {
-    expect(percentChange(118, 100)).toBe(18);
-    expect(percentChange(50, 200)).toBe(-75);
-    expect(percentChange(10, 0)).toBeNull();
   });
 });
 

@@ -328,10 +328,6 @@ export function categoryItems(
     .sort((a, b) => b.item.total_amount - a.item.total_amount);
 }
 
-/** Rounded % from previous to current; null when there's nothing to compare with. */
-export const percentChange = (current: number, previous: number) =>
-  previous === 0 ? null : Math.round(((current - previous) / previous) * 100);
-
 /** Pushes ascending angles (degrees) at least `gap` apart, around the circle too,
  *  moving them as little as it can. Needs angles.length * gap <= 360. */
 export function spreadAngles(angles: number[], gap: number): number[] {
