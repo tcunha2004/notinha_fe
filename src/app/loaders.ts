@@ -15,6 +15,13 @@ import {
   saveItem,
   saveTotal,
 } from '../services/purchases';
+import {
+  clearSmartList,
+  dismissWarning,
+  forgetSmartListCopy,
+  getSmartList,
+  setItemChecked,
+} from '../services/smartList';
 import type { ItemInput, User } from '../types';
 
 /** Guard for every private route: no session means the login screen. */
@@ -25,15 +32,27 @@ export async function requireUser(): Promise<User> {
 }
 
 export async function loginLoader() {
-  return (await getMe()) ? redirect('/') : null;
+  if (await getMe()) return redirect('/');
+  forgetSmartListCopy();
+  return null;
 }
 
 export async function logoutAction() {
   await logout();
+  clearSmartList();
   return redirect('/login');
 }
 
 export const purchasesLoader = () => listPurchases();
+
+/** The home opens even when the list can't be read: it just goes without the card. */
+export async function homeLoader() {
+  const [purchases, smartList] = await Promise.all([
+    listPurchases(),
+    getSmartList().catch(() => null),
+  ]);
+  return { purchases, smartList };
+}
 
 export async function purchaseLoader({ params }: LoaderFunctionArgs) {
   const purchase = await getPurchase(params.id ?? '');
@@ -80,4 +99,20 @@ export async function deletePurchaseAction({ params, request }: ActionFunctionAr
   const fromReview = new URL(request.url).pathname.includes('/review/');
   const to = fromReview ? '/' : '/purchases';
   return saveAndClose(request, () => deletePurchase(params.id ?? ''), to);
+}
+
+export const smartListLoader = () => getSmartList();
+
+/** Check, uncheck and "Não tenho a nota", from the list screen and the home. */
+export async function smartListAction({ request }: ActionFunctionArgs) {
+  const form = await request.formData();
+  const intent = form.get('intent');
+  try {
+    if (intent === 'dismiss') await dismissWarning();
+    else await setItemChecked(String(form.get('id')), intent === 'check');
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return redirect('/login');
+    // No network, or the API refused: the reload shows the real state and the tap can be repeated.
+  }
+  return null;
 }

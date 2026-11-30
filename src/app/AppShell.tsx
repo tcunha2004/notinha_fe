@@ -3,7 +3,7 @@ import { Sidebar } from '../components/domain/Sidebar';
 import { TabBar } from '../components/domain/TabBar';
 import { cn } from '../lib/cn';
 
-const TAB_ROUTES = ['/', '/purchases', '/products'];
+const TAB_ROUTES = ['/', '/purchases', '/smart-list', '/products'];
 
 /** Navigation shell: tab bar below 1024px, sidebar from 1024px (pure CSS switch). */
 export function AppShell() {

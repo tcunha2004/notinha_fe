@@ -1,4 +1,4 @@
-import { Camera, House, Package, ReceiptText, type LucideIcon } from 'lucide-react';
+import { Camera, House, Package, ReceiptText, Sparkles, type LucideIcon } from 'lucide-react';
 import { Link, NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
 
@@ -45,6 +45,7 @@ export function TabBar({ className }: { className?: string }) {
         >
           <Camera aria-hidden size={26} strokeWidth={2} />
         </Link>
+        <Tab to="/smart-list" label="Lista" icon={Sparkles} />
         <Tab to="/products" label="Produtos" icon={Package} />
       </div>
     </nav>

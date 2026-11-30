@@ -1,4 +1,4 @@
-import { TriangleAlert } from 'lucide-react';
+import { Sparkles, TriangleAlert } from 'lucide-react';
 import { categoryLabel } from '../../lib/categories';
 import { formatCurrency, formatDiscount, formatQuantity, formatUnit } from '../../lib/format';
 import { itemTitle } from '../../lib/purchase';
@@ -19,12 +19,39 @@ function itemDetail(item: PurchaseItem) {
   return parts.join(' · ');
 }
 
+/** The star on the category icon: tapping it explains why this item is marked. */
+function SmartListStar({ itemId }: { itemId: string }) {
+  const id = `smart-list-${itemId}`;
+  return (
+    <>
+      {/* On the icon's top right corner: it starts 20px in on both row kinds. */}
+      <button
+        type="button"
+        popoverTarget={id}
+        aria-label="Item da Lista Inteligente"
+        className="absolute top-1/2 left-[46px] grid size-6 -translate-y-[26px] place-items-center rounded-full bg-tinta text-marca"
+      >
+        <Sparkles aria-hidden size={13} />
+      </button>
+      {/* Native popover: closes on a tap outside and on Esc. */}
+      <div
+        id={id}
+        popover="auto"
+        className="m-auto max-w-64 rounded-md bg-botao-neutro p-3 texto-legenda text-sobre-botao-neutro"
+      >
+        Estava na sua Lista Inteligente e foi riscado com esta nota.
+      </div>
+    </>
+  );
+}
+
 export function ItemRow({ item, to }: { item: PurchaseItem; to?: string }) {
   return (
     <ListRow
       to={to}
       preventScrollReset
       alert={item.flagged}
+      badge={item.smart_list_hit && <SmartListStar itemId={item.id} />}
       leading={<CategoryIcon category={item.category} size="sm" />}
       title={
         <>

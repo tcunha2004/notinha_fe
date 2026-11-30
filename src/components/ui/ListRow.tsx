@@ -14,6 +14,8 @@ interface ListRowProps {
   alert?: boolean;
   /** Keep the scroll position when the link opens a sheet over the page. */
   preventScrollReset?: boolean;
+  /** A control over the row. A sibling of the link: a button inside a link is invalid. */
+  badge?: ReactNode;
 }
 
 /** Edge-to-edge row. The whole row is tappable (no chevron); the name truncates, the amount never wraps. */
@@ -26,6 +28,7 @@ export function ListRow({
   density = 'item',
   alert = false,
   preventScrollReset,
+  badge,
 }: ListRowProps) {
   const content = (
     <>
@@ -54,7 +57,7 @@ export function ListRow({
     to && !alert && 'hover:bg-superficie active:bg-superficie',
   );
   return (
-    <li className={cn(alert && 'px-2')}>
+    <li className={cn('relative', alert && 'px-2')}>
       {to ? (
         <Link to={to} preventScrollReset={preventScrollReset} className={classes}>
           {content}
@@ -62,6 +65,7 @@ export function ListRow({
       ) : (
         <div className={classes}>{content}</div>
       )}
+      {badge}
     </li>
   );
 }

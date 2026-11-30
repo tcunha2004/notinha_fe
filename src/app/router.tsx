@@ -12,16 +12,20 @@ import { PurchaseDetail } from '../pages/PurchaseDetail';
 import { Purchases } from '../pages/Purchases';
 import { Review } from '../pages/Review';
 import { Scan } from '../pages/Scan';
+import { SmartList } from '../pages/SmartList';
 import { TotalSheet } from '../pages/TotalSheet';
 import { AppShell } from './AppShell';
 import {
   deletePurchaseAction,
+  homeLoader,
   itemAction,
   loginLoader,
   logoutAction,
   purchaseLoader,
   purchasesLoader,
   requireUser,
+  smartListAction,
+  smartListLoader,
   totalAction,
 } from './loaders';
 
@@ -55,13 +59,26 @@ export const routes: RouteObject[] = [
       {
         id: 'auth',
         loader: requireUser,
+        // The list is used without signal: neither its taps nor its screen re-check the session
+        // (that request would fail and replace the screen with the error page).
+        shouldRevalidate: ({ formAction, nextUrl, defaultShouldRevalidate }) =>
+          formAction !== '/smart-list' &&
+          nextUrl.pathname !== '/smart-list' &&
+          defaultShouldRevalidate,
         children: [
           {
             element: <AppShell />,
             children: [
-              { index: true, loader: purchasesLoader, element: <Home /> },
+              { index: true, loader: homeLoader, element: <Home /> },
               { path: 'purchases', loader: purchasesLoader, element: <Purchases /> },
               { path: 'categories', loader: purchasesLoader, element: <Categories /> },
+              {
+                path: 'smart-list',
+                id: 'smart-list',
+                loader: smartListLoader,
+                action: smartListAction,
+                element: <SmartList />,
+              },
               {
                 path: 'products',
                 id: 'products',
