@@ -67,7 +67,7 @@ export function SmartListEmpty({ progress }: { progress: number }) {
   );
 }
 
-export const NOTHING_NOW = 'Nada por agora · a gente avisa quando algo estiver acabando';
+export const NOTHING_NOW = 'Sua lista está sendo gerada, aguarde';
 
 const PREVIEW = 3;
 
