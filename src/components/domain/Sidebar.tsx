@@ -1,14 +1,15 @@
-import { Camera, House, LogOut, Package, ReceiptText, Sparkles } from 'lucide-react';
+import { Camera, House, LogOut, Package, ReceiptText } from 'lucide-react';
 import { Form, Link, NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
 import { Button } from '../ui/Button';
 import { Logo } from './Logo';
+import { SmartListIcon } from './SmartListIcon';
 
 const items = [
   { to: '/', label: 'Início', icon: House },
-  { to: '/purchases', label: 'Compras', icon: ReceiptText },
-  { to: '/smart-list', label: 'Lista Inteligente', icon: Sparkles },
+  { to: '/smart-list', label: 'Lista Inteligente', icon: SmartListIcon },
   { to: '/products', label: 'Produtos', icon: Package },
+  { to: '/purchases', label: 'Compras', icon: ReceiptText },
 ];
 
 /** Desktop (≥ 1024px) version of the tab bar: flat, separated by a line, no shadow. */
