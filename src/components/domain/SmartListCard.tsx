@@ -1,4 +1,4 @@
-import { ChevronRight, Sparkles } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useId } from 'react';
 import { Link, useFetcher } from 'react-router';
 import { formatCurrency } from '../../lib/format';
@@ -9,6 +9,7 @@ import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
 import { ProgressBar } from '../ui/ProgressBar';
 import { CategoryIcon } from './CategoryIcon';
+import { SmartListIcon } from './SmartListIcon';
 
 const NEEDED = 3;
 
@@ -44,7 +45,9 @@ export function SmartListEmpty({ progress }: { progress: number }) {
   return (
     <section className="flex flex-col gap-3 rounded-lg border-[1.5px] border-dashed border-linha p-4">
       <h2 className="flex items-center gap-2 texto-corpo-forte">
-        <Sparkles aria-hidden size={20} />
+        <span className="grid size-8 place-items-center rounded-full bg-marca text-branco">
+          <SmartListIcon aria-hidden size={18} />
+        </span>
         Lista Inteligente
       </h2>
       <p className="texto-legenda text-pretty text-texto-secundario">
@@ -77,8 +80,8 @@ export function SmartListCard({ list }: { list: SmartList }) {
   return (
     <Link to="/smart-list" className="pressable flex flex-col gap-3 rounded-lg bg-superficie p-4">
       <span className="flex items-center gap-2">
-        <span className="grid size-8 place-items-center rounded-full bg-tinta text-marca">
-          <Sparkles aria-hidden size={18} />
+        <span className="grid size-8 place-items-center rounded-full bg-marca text-branco">
+          <SmartListIcon aria-hidden size={18} />
         </span>
         <span className="flex-1 texto-corpo-forte">Lista Inteligente</span>
         <ChevronRight aria-hidden size={20} className="shrink-0 text-texto-secundario" />

@@ -712,7 +712,7 @@ describe('Lista Inteligente', () => {
     expect(screen.queryByText(/acabou|acaba em/i)).not.toBeInTheDocument();
   });
 
-  it('checks an item off and shrinks the store card', async () => {
+  it('checks an item off and keeps the store card as it was', async () => {
     renderAt('/smart-list');
     await screen.findByText('Mais barato no Assaí');
     // After the action the loader reloads: the API then says it's checked.
@@ -722,8 +722,8 @@ describe('Lista Inteligente', () => {
     expect(
       await screen.findByRole('button', { name: 'Desmarcar Leite integral' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Mais barato no Assaí')).not.toBeInTheDocument();
-    expect(screen.getByText('Assaí · R$ 79,90')).toBeInTheDocument();
+    expect(screen.getByText('Mais barato no Assaí')).toBeInTheDocument();
+    expect(screen.getByText('R$ 79,90')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'No carrinho' })).toBeInTheDocument();
     expect(screen.getByText('4 itens · 1 no carrinho')).toBeInTheDocument();
   });

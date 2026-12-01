@@ -22,4 +22,14 @@ describe('Avatar', () => {
     render(<Avatar name="Mercado Bom Dia" logo={null} />);
     expect(screen.getByText('MB')).toBeInTheDocument();
   });
+
+  it('is all white on the green card, with or without a logo', () => {
+    const { container, rerender } = render(<Avatar name="Assaí" logo={null} white />);
+    expect(container.firstChild).toHaveClass('bg-branco');
+    expect(container.firstChild).not.toHaveClass('bg-superficie');
+
+    rerender(<Avatar name="Assaí" logo="https://x.test/logo.png" white />);
+    expect(container.querySelector('img')).toHaveClass('bg-branco');
+    expect(container.querySelector('img')).not.toHaveClass('ring-1');
+  });
 });

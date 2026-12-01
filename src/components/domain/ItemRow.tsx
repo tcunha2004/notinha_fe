@@ -1,4 +1,4 @@
-import { Sparkles, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { categoryLabel } from '../../lib/categories';
 import { formatCurrency, formatDiscount, formatQuantity, formatUnit } from '../../lib/format';
 import { itemTitle } from '../../lib/purchase';
@@ -7,6 +7,7 @@ import { cn } from '../../lib/cn';
 import { ListRow } from '../ui/ListRow';
 import { CategoryIcon } from './CategoryIcon';
 import { PriceTrend } from './PriceTrend';
+import { SmartListIcon } from './SmartListIcon';
 
 /** "Padaria · 2 un × R$ 8,49 · −R$ 0,20 · confira o valor" */
 function itemDetail(item: PurchaseItem) {
@@ -29,9 +30,9 @@ function SmartListStar({ itemId }: { itemId: string }) {
         type="button"
         popoverTarget={id}
         aria-label="Item da Lista Inteligente"
-        className="absolute top-1/2 left-[46px] grid size-6 -translate-y-[26px] place-items-center rounded-full bg-tinta text-marca"
+        className="absolute top-1/2 left-[46px] grid size-6 -translate-y-[26px] place-items-center rounded-full bg-marca text-branco"
       >
-        <Sparkles aria-hidden size={13} />
+        <SmartListIcon aria-hidden size={13} />
       </button>
       {/* Native popover: closes on a tap outside and on Esc. */}
       <div

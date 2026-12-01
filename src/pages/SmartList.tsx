@@ -70,7 +70,6 @@ export function SmartList() {
             others={list.stores.slice(1)}
             saving={list.saving}
             total={items.length}
-            shopping={checked.length > 0}
           />
         )}
       </div>
@@ -95,49 +94,38 @@ const coverage = (covered: number, total: number) =>
     ? `${covered} de ${itemCount(total)}`
     : `todos os ${itemCount(total)}`;
 
-/** The cheapest store up front; once the shopping starts (first check) it shrinks to one line. */
+/** The cheapest store up front, the same before and during the shopping. */
 function Stores({
   best,
   others,
   saving,
   total,
-  shopping,
 }: {
   best: SmartListStore | null;
   others: SmartListStore[];
   saving: number | null;
   total: number;
-  shopping: boolean;
 }) {
   if (!best) return null;
   const [second] = others;
   return (
     <>
-      {shopping ? (
-        <p className="flex items-center gap-2 self-start rounded-full bg-superficie py-2 pr-4 pl-2 animate-surgir">
-          <Avatar name={storeLabel(best)} logo={best.logo} size="xs" />
-          <span className="texto-corpo-forte tabular-nums">
-            {storeLabel(best)} · {formatCurrency(best.total)}
-          </span>
+      <section className="flex flex-col gap-2 rounded-lg bg-marca p-4 text-sobre-marca animate-surgir">
+        <div className="flex items-center gap-2">
+          <Avatar name={storeLabel(best)} logo={best.logo} size="sm" white />
+          <h2 className="texto-corpo-forte">{`Mais barato no ${storeLabel(best)}`}</h2>
+        </div>
+        <p className="texto-valor-grande">{formatCurrency(best.total)}</p>
+        <p className="texto-legenda text-sobre-marca-secundario tabular-nums">
+          {saving !== null && second && (
+            <>
+              <span>{`${formatCurrency(saving)} a menos que no ${storeLabel(second)}`}</span>
+              {' · '}
+            </>
+          )}
+          <span>{coverage(best.covered, total)}</span>
         </p>
-      ) : (
-        <section className="flex flex-col gap-2 rounded-lg bg-marca p-4 text-sobre-marca animate-surgir">
-          <div className="flex items-center gap-2">
-            <Avatar name={storeLabel(best)} logo={best.logo} size="sm" />
-            <h2 className="texto-corpo-forte">{`Mais barato no ${storeLabel(best)}`}</h2>
-          </div>
-          <p className="texto-valor-grande">{formatCurrency(best.total)}</p>
-          <p className="texto-legenda text-sobre-marca-secundario tabular-nums">
-            {saving !== null && second && (
-              <>
-                <span>{`${formatCurrency(saving)} a menos que no ${storeLabel(second)}`}</span>
-                {' · '}
-              </>
-            )}
-            <span>{coverage(best.covered, total)}</span>
-          </p>
-        </section>
-      )}
+      </section>
 
       {others.length > 0 && (
         <ul aria-label="Outras lojas" className="rounded-md bg-superficie px-3">
