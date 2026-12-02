@@ -9,21 +9,17 @@ export function PurchaseHero({
   purchase,
   badge,
   onBrand = false,
-  heading = 'h2',
 }: {
   purchase: Purchase;
   badge: ReactNode;
   /** On the green "Nota lida" canvas. */
   onBrand?: boolean;
-  /** Render the store name as the screen's h1 (the detail page has no other title). */
-  heading?: 'h1' | 'h2';
 }) {
-  const Heading = heading;
   return (
     <div className="flex flex-col items-center gap-2 px-5 text-center">
       {badge}
       <Amount value={purchase.total_amount} size="grande" />
-      <Heading className="max-w-full truncate texto-titulo-3">{storeName(purchase)}</Heading>
+      <h2 className="max-w-full truncate texto-titulo-3">{storeName(purchase)}</h2>
       <p
         className={cn(
           '-mt-1.5 texto-legenda',

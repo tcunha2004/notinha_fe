@@ -55,18 +55,19 @@ export function Home() {
             <Amount value={month.total} size="hero" />
           </section>
 
-          {smartList && (
-            <div className="mt-7 flex flex-col gap-3 px-5">
-              {smartList.warning && <SmartListWarning warning={smartList.warning} />}
-              {smartList.items.length === 0 && smartList.progress < 3 ? (
-                <SmartListEmpty progress={smartList.progress} />
-              ) : (
-                <SmartListCard list={smartList} />
-              )}
+          <div className="mt-7 flex flex-col gap-3 px-5">
+            {smartList?.warning && <SmartListWarning warning={smartList.warning} />}
+            {/* Phone: stacked squares. Wider: side by side, a little taller than wide. */}
+            <div className="grid gap-4 sm:grid-cols-2 sm:[--proporcao:4/5]">
+              {smartList &&
+                (smartList.items.length === 0 && smartList.progress < 3 ? (
+                  <SmartListEmpty progress={smartList.progress} />
+                ) : (
+                  <SmartListCard list={smartList} />
+                ))}
+              <CategoryCard month={month} />
             </div>
-          )}
-
-          <CategoryCard month={month} className="mt-7" />
+          </div>
 
           <section aria-labelledby="recent-title" className="mt-9">
             <SectionHeader

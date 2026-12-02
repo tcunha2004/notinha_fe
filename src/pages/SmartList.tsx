@@ -5,13 +5,16 @@ import type { smartListLoader } from '../app/loaders';
 import { CategoryIcon } from '../components/domain/CategoryIcon';
 import { HeaderActions } from '../components/domain/HeaderActions';
 import { NOTHING_NOW, SmartListEmpty, SmartListWarning } from '../components/domain/SmartListCard';
+import { Amount } from '../components/ui/Amount';
 import { Avatar } from '../components/ui/Avatar';
-import { categoryLabel } from '../lib/categories';
+import { BlurCard, BlurCardStore } from '../components/ui/BlurCard';
+import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { cn } from '../lib/cn';
 import { formatCurrency } from '../lib/format';
 import {
   bestStore,
   countText,
+  daysAgo,
   groupByCategory,
   itemCount,
   rhythmText,
@@ -66,6 +69,7 @@ export function SmartList() {
           )
         ) : (
           <Stores
+            lead={items[0]}
             best={bestStore(list)}
             others={list.stores.slice(1)}
             saving={list.saving}
@@ -94,13 +98,16 @@ const coverage = (covered: number, total: number) =>
     ? `${covered} de ${itemCount(total)}`
     : `todos os ${itemCount(total)}`;
 
-/** The cheapest store up front, the same before and during the shopping. */
+/** The cheapest store up front, the same before and during the shopping, over a photo of the
+ *  most urgent item (the first: the API sends them by urgency). */
 function Stores({
+  lead,
   best,
   others,
   saving,
   total,
 }: {
+  lead: SmartListItem | undefined;
   best: SmartListStore | null;
   others: SmartListStore[];
   saving: number | null;
@@ -110,22 +117,31 @@ function Stores({
   const [second] = others;
   return (
     <>
-      <section className="flex flex-col gap-2 rounded-lg bg-marca p-4 text-sobre-marca animate-surgir">
-        <div className="flex items-center gap-2">
-          <Avatar name={storeLabel(best)} logo={best.logo} size="sm" white />
-          <h2 className="texto-corpo-forte">{`Mais barato no ${storeLabel(best)}`}</h2>
-        </div>
-        <p className="texto-valor-grande">{formatCurrency(best.total)}</p>
-        <p className="texto-legenda text-sobre-marca-secundario tabular-nums">
-          {saving !== null && second && (
-            <>
-              <span>{`${formatCurrency(saving)} a menos que no ${storeLabel(second)}`}</span>
-              {' · '}
-            </>
-          )}
-          <span>{coverage(best.covered, total)}</span>
-        </p>
-      </section>
+      <BlurCard
+        photo={categoryPhotoUrl(lead?.category ?? 'OUTROS')}
+        chip={lead && `${lead.name} · ${daysAgo(lead.last_bought_at)}`}
+        title={<Amount value={best.total} size="grande" />}
+        subtitle={
+          <span className="tabular-nums">
+            {saving !== null && second && (
+              <>
+                <span>{`${formatCurrency(saving)} a menos que no ${storeLabel(second)}`}</span>
+                {' · '}
+              </>
+            )}
+            <span>{coverage(best.covered, total)}</span>
+          </span>
+        }
+        className="animate-surgir sm:[--proporcao:16/9]"
+      >
+        <BlurCardStore name={storeLabel(best)} logo={best.logo}>
+          {/* Store names are often long legal names: the name gets both lines to itself. */}
+          <h2>
+            <span className="block texto-legenda text-branco/75">Mais barato no</span>{' '}
+            <span className="line-clamp-2 texto-corpo-forte">{storeLabel(best)}</span>
+          </h2>
+        </BlurCardStore>
+      </BlurCard>
 
       {others.length > 0 && (
         <ul aria-label="Outras lojas" className="rounded-md bg-superficie px-3">
@@ -196,7 +212,9 @@ function Row({ item }: { item: SmartListItem }) {
               item.checked ? 'border-marca bg-marca text-sobre-marca' : 'border-texto-secundario',
             )}
           >
-            {item.checked && <Check aria-hidden size={16} strokeWidth={3} className="animate-mola" />}
+            {item.checked && (
+              <Check aria-hidden size={16} strokeWidth={3} className="animate-mola" />
+            )}
           </span>
         </button>
       </fetcher.Form>

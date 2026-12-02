@@ -37,3 +37,7 @@ export const categoryLabel = (category: ItemCategory | null) =>
 
 export const categoryIconUrl = (category: ItemCategory) =>
   `/categories/${CATEGORIES[category].icon}.svg`;
+
+/** The category's photo (Início cards), named like its icon. Credits: public/categories/photos/. */
+export const categoryPhotoUrl = (category: ItemCategory) =>
+  `/categories/photos/${CATEGORIES[category].icon}.webp`;

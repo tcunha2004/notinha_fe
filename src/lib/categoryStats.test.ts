@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemCategory, Purchase, PurchaseItem } from '../types';
 import { formatShortMonth, formatWholeCurrency } from './format';
-import {
-  categoryHistory,
-  categoryItems,
-  categoryRing,
-  categoryTotals,
-  spreadAngles,
-} from './purchase';
+import { categoryHistory, categoryItems, categoryRing, categoryTotals } from './purchase';
 
 const item = (category: ItemCategory | null, total_amount: number) =>
   ({ category, total_amount }) as PurchaseItem;
@@ -98,21 +92,6 @@ describe('categoryHistory', () => {
     expect(categoryHistory(list, 'OUTROS', '2026-02').map((m) => m.total)).toEqual([
       0, 0, 0, 2, 0, 3,
     ]);
-  });
-});
-
-describe('spreadAngles', () => {
-  it('leaves well-spaced angles alone', () => {
-    expect(spreadAngles([0, 90, 180, 270], 40)).toEqual([0, 90, 180, 270]);
-  });
-
-  it('pushes crowded neighbours apart, including across 360°', () => {
-    const out = spreadAngles([100, 104, 108, 300, 350, 355], 40);
-    const sorted = [...out].sort((a, b) => a - b);
-    const wrapped = [...sorted.slice(1), (sorted[0] as number) + 360];
-    wrapped.forEach((next, i) =>
-      expect(next - (sorted[i] as number)).toBeGreaterThanOrEqual(40 - 1e-9),
-    );
   });
 });
 
