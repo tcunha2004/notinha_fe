@@ -23,12 +23,14 @@ export const formatWholeCurrency = (value: number) => wholeCurrency.format(value
 /** 15,90 (no currency symbol, as printed on receipts) */
 export const formatDecimal = (value: number) => decimal.format(value);
 
-/** 0,412 for KG; 2 for UN */
-export function formatQuantity(quantity: number, unit: string) {
+/** 0,412 for KG; 2 for UN. `grouping: false` for an input field: "1.000" would read back as 1 (see
+ *  parseDecimal), so 1000 is written "1000". */
+export function formatQuantity(quantity: number, unit: string, grouping = true) {
   const digits = unit === 'KG' ? 3 : 0;
   return quantity.toLocaleString(LOCALE, {
     minimumFractionDigits: digits,
     maximumFractionDigits: 3,
+    useGrouping: grouping,
   });
 }
 

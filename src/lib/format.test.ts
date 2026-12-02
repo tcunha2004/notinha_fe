@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDecimal } from './format';
+import { formatQuantity, parseDecimal } from './format';
 
 describe('parseDecimal', () => {
   it.each([
@@ -21,5 +21,16 @@ describe('parseDecimal', () => {
 
   it.each(['', '   ', 'abc', '.', ',', '-', '1-2'])('returns 0 for %j', (text) => {
     expect(parseDecimal(text)).toBe(0);
+  });
+});
+
+describe('quantity round trip in the edit sheet', () => {
+  it.each([
+    [1000, 'UN'],
+    [12345, 'UN'],
+    [1234.5, 'KG'],
+    [0.535, 'KG'],
+  ])('%s %s reads back unchanged', (quantity, unit) => {
+    expect(parseDecimal(formatQuantity(quantity, unit, false))).toBe(quantity);
   });
 });

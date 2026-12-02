@@ -1031,6 +1031,26 @@ describe('correcting items', () => {
     expect(getPurchase).toHaveBeenCalledTimes(2); // reloaded: totals and status refresh
   });
 
+  it('saving untouched keeps a quantity of 1000 (not 1, as "1.000" would read back)', async () => {
+    const [p1] = purchases as [Purchase];
+    const big = {
+      ...p1,
+      items: p1.items.map((i) => (i.id === 'p1-i8' ? { ...i, quantity: 1000, unit: 'UN' } : i)),
+    };
+    vi.mocked(getPurchase).mockResolvedValue(big);
+    vi.mocked(saveItem).mockResolvedValue(big);
+    renderAt('/purchases/p1/review/items/p1-i8');
+    const sheet = await screen.findByRole('dialog', { name: 'Editar item' });
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Salvar item' }));
+    await waitFor(() =>
+      expect(saveItem).toHaveBeenCalledWith(
+        'p1',
+        'p1-i8',
+        expect.objectContaining({ quantity: 1000 }),
+      ),
+    );
+  });
+
   it('the edit sheet changes the category and keeps it when only the quantity changes', async () => {
     vi.mocked(saveItem).mockResolvedValue(purchases[0] as Purchase);
     renderAt('/purchases/p1/review/items/p1-i8');
