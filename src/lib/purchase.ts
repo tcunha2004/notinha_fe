@@ -46,6 +46,22 @@ export function groupByMonth(purchases: Purchase[]): MonthGroup[] {
   });
 }
 
+/** The purchases whose store or any item (product name or receipt text) contains the query,
+ *  ignoring case and accents. A blank query keeps them all. */
+export function filterPurchases(purchases: Purchase[], query: string): Purchase[] {
+  const folded = foldText(query.trim());
+  if (!folded) return purchases;
+  return purchases.filter((purchase) =>
+    [purchase.store?.name ?? '', ...purchase.items.map(searchableItem)].some((text) =>
+      foldText(text).includes(folded),
+    ),
+  );
+}
+
+/** Both names an item goes by: the product's and what the receipt says. */
+const searchableItem = (item: PurchaseItem) =>
+  `${item.product?.name ?? ''} ${item.raw_description ?? ''}`;
+
 /** "Mercado Bom Dia" → "MB" */
 export function getInitials(name: string) {
   return name
