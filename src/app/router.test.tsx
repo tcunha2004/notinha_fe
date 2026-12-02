@@ -492,6 +492,128 @@ describe('Compras search', () => {
   });
 });
 
+describe('reading a receipt again', () => {
+  const photo = new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' });
+  type Watch = Parameters<typeof watchUpload>[1];
+  const STORE = 'Hortifruti Sol Nascente'; // p2, the purchase that needs review
+
+  /** The detail of p2 opened from the list, so there is history behind it. */
+  function openDetail() {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/purchases', '/purchases/p2'],
+      initialIndex: 1,
+    });
+    render(<RouterProvider router={router} />);
+    return router;
+  }
+  const reread = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Ler a nota de novo/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+  };
+  const pick = async () => userEvent.upload(await screen.findByLabelText('Galeria'), photo);
+  const reading = () =>
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
+      onJob('j1');
+      return new Promise(() => {});
+    });
+
+  it('Scan says which purchase is being read again, and that it will be replaced', async () => {
+    openDetail();
+    await reread();
+    expect(screen.getByText(new RegExp(`Relendo a nota de ${STORE}`))).toBeInTheDocument();
+    expect(screen.getByText(/será substituída/)).toBeInTheDocument();
+  });
+
+  it('a plain scan shows no re-read context', async () => {
+    renderAt('/scan');
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+    expect(screen.queryByText(/Relendo/)).not.toBeInTheDocument();
+  });
+
+  it('the photo is sent to replace that purchase', async () => {
+    reading();
+    openDetail();
+    await reread();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(watchUpload).toHaveBeenCalledExactlyOnceWith(
+      photo,
+      expect.objectContaining({ replacePurchaseId: 'p2' }),
+    );
+  });
+
+  it('a plain upload replaces nothing', async () => {
+    reading();
+    renderAt('/scan');
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(vi.mocked(watchUpload).mock.calls[0]?.[1].replacePurchaseId).toBeUndefined();
+  });
+
+  it('on success it opens the new purchase with fresh data, and Back skips the replaced one', async () => {
+    vi.mocked(watchUpload).mockResolvedValue('p1');
+    const router = openDetail();
+    await reread();
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    expect(router.state.location.pathname).toBe('/purchases/p1/review');
+    expect(listPurchases).toHaveBeenCalledTimes(2); // the list was loaded again after the scan
+    await act(() => router.navigate(-1));
+    // Neither the deleted purchase nor the camera: the screen from before the re-read.
+    expect(router.state.location.pathname).toBe('/purchases');
+  });
+
+  it('Cancelar goes back to the purchase being read again', async () => {
+    reading();
+    vi.mocked(cancelUpload).mockResolvedValue({ status: 'cancelled', step: 'extract' });
+    openDetail();
+    await reread();
+    await pick();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: STORE })).toBeInTheDocument();
+  });
+
+  it('closing the camera goes back to the purchase', async () => {
+    openDetail();
+    await reread();
+    await userEvent.click(screen.getByRole('link', { name: 'Fechar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: STORE })).toBeInTheDocument();
+  });
+
+  it('a failed read says the purchase stayed, and a new photo still replaces it', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('unreadable'));
+    openDetail();
+    await reread();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Não deu pra ler a nota' });
+    expect(screen.getByRole('alert')).toHaveTextContent('A compra original continua como estava');
+    await userEvent.click(screen.getByRole('button', { name: 'Tirar outra foto' }));
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+    expect(screen.getByText(new RegExp(`Relendo a nota de ${STORE}`))).toBeInTheDocument();
+  });
+
+  it('a photo that is another saved receipt points to it, and the original stays', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('duplicate', 'p3'));
+    openDetail();
+    await reread();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Esta nota já foi salva' });
+    expect(screen.getByRole('alert')).toHaveTextContent('A compra original continua como estava');
+    expect(screen.getByRole('link', { name: 'Ver compra salva' })).toHaveAttribute(
+      'href',
+      '/purchases/p3',
+    );
+  });
+
+  it('a plain failed upload does not talk about an original purchase', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('unreadable'));
+    renderAt('/scan/processing', { file: photo });
+    await screen.findByRole('heading', { level: 1, name: 'Não deu pra ler a nota' });
+    expect(screen.getByRole('alert')).not.toHaveTextContent('compra original');
+  });
+});
+
 describe('sending a receipt', () => {
   it('has no flash button: a web page cannot control the camera flash', async () => {
     renderAt('/scan');

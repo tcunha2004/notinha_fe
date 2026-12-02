@@ -36,6 +36,16 @@ describe('startUpload', () => {
     expect((init.body as FormData).get('image')).toBe(photo);
   });
 
+  it('names the purchase to replace when the receipt is read again', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ job_id: 'j1' }, { status: 202 }));
+    fetchMock.mockResolvedValueOnce(Response.json({ job_id: 'j2' }, { status: 202 }));
+    await startUpload(photo, undefined, 'p2');
+    await startUpload(photo);
+    const [again, plain] = fetchMock.mock.calls.map((c) => (c[1] as RequestInit).body as FormData);
+    expect(again?.get('replace_purchase_id')).toBe('p2');
+    expect(plain?.has('replace_purchase_id')).toBe(false);
+  });
+
   it.each([401, 413, 503])('throws ApiError carrying the HTTP status %i', async (status) => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status }));
     await expect(startUpload(photo)).rejects.toMatchObject({ constructor: ApiError, status });

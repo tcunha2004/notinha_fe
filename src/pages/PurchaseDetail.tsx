@@ -1,5 +1,5 @@
 import { ChevronLeft, Image, RefreshCw, Trash2 } from 'lucide-react';
-import { Outlet } from 'react-router';
+import { Outlet, useNavigate } from 'react-router';
 import { usePurchase } from '../app/loaders';
 import { ItemsSection } from '../components/domain/ItemsSection';
 import { StickyFooter } from '../components/domain/PurchaseHero';
@@ -11,9 +11,9 @@ import { IconButton } from '../components/ui/IconButton';
 import { Notice } from '../components/ui/Notice';
 import { TopBar } from '../components/ui/TopBar';
 import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
-import { formatCurrency } from '../lib/format';
+import { formatCurrency, formatPurchaseDate } from '../lib/format';
 import { categoryRing, getTotals, purchaseSubtitle, storeName } from '../lib/purchase';
-import type { Purchase } from '../types';
+import type { Purchase, Reread } from '../types';
 import { photoUrl } from '../services/purchases';
 
 /** The notice's title says what; its text says what to do. */
@@ -32,6 +32,7 @@ function reviewMessage(purchase: Purchase) {
 
 export function PurchaseDetail() {
   const purchase = usePurchase();
+  const navigate = useNavigate();
   const needsReview = purchase.status === 'needs_review';
   const [top] = categoryRing([purchase]);
   const photoLink = (
@@ -46,6 +47,16 @@ export function PurchaseDetail() {
       <span className="sr-only">(abre em nova aba)</span>
     </Button>
   );
+
+  // The new read replaces this purchase, so the camera takes its place in the history: Back must not
+  // land on a purchase that no longer exists.
+  const readAgain = () => {
+    const reread: Reread = {
+      id: purchase.id,
+      label: `${storeName(purchase)} · ${formatPurchaseDate(purchase.purchased_at, { withTime: true })}`,
+    };
+    void navigate('/scan', { replace: true, state: { reread } });
+  };
 
   return (
     <main className="page-container flex min-h-dvh flex-col pt-[max(12px,env(safe-area-inset-top))] animate-tela">
@@ -95,7 +106,7 @@ export function PurchaseDetail() {
       <div className="flex-1" />
       {needsReview ? (
         <StickyFooter>
-          <Button to="/scan">
+          <Button onClick={readAgain}>
             <RefreshCw aria-hidden size={20} />
             Ler a nota de novo
           </Button>
