@@ -32,9 +32,19 @@ export function formatQuantity(quantity: number, unit: string) {
   });
 }
 
-/** Parses "1.234,56" → 1234.56; empty/invalid → 0. */
+/**
+ * Parses "1.234,56" → 1234.56; empty/invalid → 0.
+ * With a comma, dots are thousands separators. Without one, a single dot is the
+ * decimal point ("12.90", "0.535": English keyboards) and several are thousands ("1.234.567").
+ */
 export function parseDecimal(text: string) {
-  const value = Number(text.replace(/[^\d,-]/g, '').replace(',', '.'));
+  const clean = text.replace(/[^\d.,-]/g, '');
+  const normalized = clean.includes(',')
+    ? clean.replace(/\./g, '').replace(',', '.')
+    : clean.split('.').length > 2
+      ? clean.replace(/\./g, '')
+      : clean;
+  const value = Number(normalized);
   return Number.isFinite(value) ? value : 0;
 }
 
