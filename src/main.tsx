@@ -10,3 +10,8 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     <RouterProvider router={createBrowserRouter(routes)} />
   </StrictMode>,
 );
+
+// Offline app shell (src/sw/sw.ts). Production only: in dev it would cache stale modules.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js'));
+}
