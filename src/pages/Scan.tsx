@@ -129,12 +129,17 @@ export function Scan() {
         <header>
           <TopBar
             leading={
-              <IconButton
-                to={reread ? `/purchases/${reread.id}` : '/'}
-                icon={X}
-                label="Fechar"
-                tone="camera"
-              />
+              reread ? (
+                // Replaces the camera's entry: Back must not return to it.
+                <IconButton
+                  icon={X}
+                  label="Fechar"
+                  tone="camera"
+                  onClick={() => void navigate(`/purchases/${reread.id}`, { replace: true })}
+                />
+              ) : (
+                <IconButton to="/" icon={X} label="Fechar" tone="camera" />
+              )
             }
             title={<h1>Enviar nota</h1>}
           />

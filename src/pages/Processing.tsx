@@ -74,15 +74,14 @@ function problemOf(error: unknown): Problem | undefined {
   return 'unexpected';
 }
 
-/** Problems that certainly left the purchase being read again untouched (`lost`, `timeout` and `network`
- *  may have reached the API: those texts send the user to check Compras). */
-const ORIGINAL_STAYS: Phase[] = [
+/** Reasons with which a job failed on its own, leaving the purchase being read again untouched (`lost` and
+ *  `timeout` may have replaced it: those texts send the user to check Compras). */
+const ORIGINAL_STAYS: string[] = [
   'unreadable',
   'invalid',
   'duplicate',
   'unavailable',
   'unexpected',
-  'toobig',
 ];
 
 const lineWidths = ['w-[70%]', 'w-[92%]', 'w-[56%]', null, 'w-[84%]', 'w-[60%]', 'w-[78%]'];
@@ -151,6 +150,7 @@ export function Processing() {
   const [step, setStep] = useState('queued');
   const [slow, setSlow] = useState(false);
   const [existingId, setExistingId] = useState<string>();
+  const [originalStays, setOriginalStays] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [attempt, setAttempt] = useState(0); // "Tentar de novo" bumps it to upload again
   const controller = useRef<AbortController>(undefined);
@@ -186,6 +186,13 @@ export function Processing() {
         const problem = problemOf(error);
         if (!problem) return navigate('/login', { replace: true });
         if (problem === 'duplicate') setExistingId((error as UploadError).purchaseId);
+        // Only when the job certainly did not replace anything: it failed on its own, or never started.
+        // An error while following a job that may still run (polling 5xx) promises nothing.
+        setOriginalStays(
+          error instanceof UploadError
+            ? ORIGINAL_STAYS.includes(error.reason)
+            : error instanceof ApiError && !jobId.current,
+        );
         // We stop waiting, so the job must stop too; if it had just finished, the purchase stands.
         if (problem === 'timeout' && jobId.current) {
           const job = await tryCancel(jobId.current);
@@ -215,7 +222,7 @@ export function Processing() {
   }, [phase]);
 
   // Opened by URL or after a refresh lost the photo: nothing to read.
-  if (!file) return <Navigate to="/scan" replace />;
+  if (!file) return <Navigate to="/scan" replace state={{ reread }} />;
 
   const retry = () => {
     setSlow(false);
@@ -233,7 +240,7 @@ export function Processing() {
     const job = jobId.current ? await tryCancel(jobId.current) : undefined;
     if (job?.status === 'done' && job.purchase_id) {
       navigate(`/purchases/${job.purchase_id}/review`, { replace: true });
-    } else navigate(original);
+    } else navigate(original, { replace: Boolean(reread) });
   };
   const shell =
     'flex min-h-dvh flex-col pt-[max(24px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))]';
@@ -284,7 +291,7 @@ export function Processing() {
             {problem.title}
           </h1>
           <p className="texto-corpo text-texto-secundario">{problem.text}</p>
-          {reread && ORIGINAL_STAYS.includes(phase) && (
+          {reread && originalStays && (
             <p className="texto-corpo text-texto-secundario">
               A compra original continua como estava.
             </p>
@@ -301,9 +308,16 @@ export function Processing() {
           ) : (
             <Button onClick={retry}>Tentar de novo</Button>
           )}
-          <Button variant="secundario" to={original}>
-            {reread ? 'Voltar para a compra' : 'Voltar para o início'}
-          </Button>
+          {reread ? (
+            // Replaces this screen: Back would run the replacing upload again.
+            <Button variant="secundario" onClick={() => void navigate(original, { replace: true })}>
+              Voltar para a compra
+            </Button>
+          ) : (
+            <Button variant="secundario" to="/">
+              Voltar para o início
+            </Button>
+          )}
         </div>
       </div>
     </main>

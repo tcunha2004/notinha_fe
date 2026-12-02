@@ -574,13 +574,6 @@ describe('reading a receipt again', () => {
     expect(await screen.findByRole('heading', { level: 1, name: STORE })).toBeInTheDocument();
   });
 
-  it('closing the camera goes back to the purchase', async () => {
-    openDetail();
-    await reread();
-    await userEvent.click(screen.getByRole('link', { name: 'Fechar' }));
-    expect(await screen.findByRole('heading', { level: 1, name: STORE })).toBeInTheDocument();
-  });
-
   it('a failed read says the purchase stayed, and a new photo still replaces it', async () => {
     vi.mocked(watchUpload).mockRejectedValue(new UploadError('unreadable'));
     openDetail();
@@ -604,6 +597,56 @@ describe('reading a receipt again', () => {
       'href',
       '/purchases/p3',
     );
+  });
+
+  it('Back after Cancelar does not start the replacing upload again', async () => {
+    reading();
+    vi.mocked(cancelUpload).mockResolvedValue({ status: 'cancelled', step: 'extract' });
+    const router = openDetail();
+    await reread();
+    await pick();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    await screen.findByRole('heading', { level: 1, name: STORE });
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/purchases');
+  });
+
+  it('Back after "Voltar para a compra" does not start the replacing upload again', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('unreadable'));
+    const router = openDetail();
+    await reread();
+    await pick();
+    await userEvent.click(await screen.findByRole('button', { name: 'Voltar para a compra' }));
+    await screen.findByRole('heading', { level: 1, name: STORE });
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/purchases');
+  });
+
+  it('closing the camera goes back to the purchase, replacing its history entry', async () => {
+    const router = openDetail();
+    await reread();
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    await screen.findByRole('heading', { level: 1, name: STORE });
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/purchases');
+  });
+
+  it('an error while following a job that may still run does not promise the original stays', async () => {
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
+      onJob('j1');
+      throw new ApiError(503);
+    });
+    openDetail();
+    await reread();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'A leitura está instável' });
+    expect(screen.getByRole('alert')).not.toHaveTextContent('compra original');
+  });
+
+  it('losing the photo (a refresh) keeps the re-read mode', async () => {
+    const reread = { id: 'p2', label: `${STORE} · Hoje, 10:15` };
+    renderAt('/scan/processing', { reread });
+    expect(await screen.findByText(new RegExp(`Relendo a nota de ${STORE}`))).toBeInTheDocument();
   });
 
   it('a plain failed upload does not talk about an original purchase', async () => {
