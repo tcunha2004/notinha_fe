@@ -1,9 +1,20 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { loadEnv } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
+
+// Same-origin API: the browser only calls /api, and dev/preview forward it to the API without the prefix
+// (API routes have no /api). Cookies pass through, so the session cookie stays first-party.
+// Keep '/api' in sync with API_BASE (src/services/api.ts).
+const target = loadEnv('', process.cwd(), '').API_PROXY_TARGET || 'http://localhost:8000';
+const proxy = {
+  '/api': { target, changeOrigin: true, rewrite: (path: string) => path.replace(/^\/api/, '') },
+};
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: { proxy },
+  preview: { proxy },
   build: {
     rolldownOptions: {
       output: {
