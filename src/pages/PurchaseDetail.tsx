@@ -1,20 +1,18 @@
-import { ChevronLeft, Image, RefreshCw, Trash2 } from 'lucide-react';
-import { Outlet, useNavigate } from 'react-router';
+import { ChevronLeft, Trash2 } from 'lucide-react';
+import { Outlet } from 'react-router';
 import { usePurchase } from '../app/loaders';
 import { ItemsSection } from '../components/domain/ItemsSection';
-import { StickyFooter } from '../components/domain/PurchaseHero';
+import { ReceiptActions } from '../components/domain/ReceiptActions';
 import { TotalsCard } from '../components/domain/TotalsCard';
 import { Amount } from '../components/ui/Amount';
 import { BlurCard, BlurCardStore } from '../components/ui/BlurCard';
-import { Button } from '../components/ui/Button';
 import { IconButton } from '../components/ui/IconButton';
 import { Notice } from '../components/ui/Notice';
 import { TopBar } from '../components/ui/TopBar';
 import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
-import { formatCurrency, formatPurchaseDate } from '../lib/format';
+import { formatCurrency } from '../lib/format';
 import { categoryRing, getTotals, purchaseSubtitle, storeName } from '../lib/purchase';
-import type { Purchase, Reread } from '../types';
-import { photoUrl } from '../services/purchases';
+import type { Purchase } from '../types';
 
 /** The notice's title says what; its text says what to do. */
 function reviewMessage(purchase: Purchase) {
@@ -32,31 +30,8 @@ function reviewMessage(purchase: Purchase) {
 
 export function PurchaseDetail() {
   const purchase = usePurchase();
-  const navigate = useNavigate();
   const needsReview = purchase.status === 'needs_review';
   const [top] = categoryRing([purchase]);
-  const photoLink = (
-    <Button
-      variant={needsReview ? 'claro' : 'secundario'}
-      size="medio"
-      href={photoUrl(purchase.id)}
-      className="self-start"
-    >
-      <Image aria-hidden size={18} />
-      Ver foto da nota
-      <span className="sr-only">(abre em nova aba)</span>
-    </Button>
-  );
-
-  // The new read replaces this purchase, so the camera takes its place in the history: Back must not
-  // land on a purchase that no longer exists.
-  const readAgain = () => {
-    const reread: Reread = {
-      id: purchase.id,
-      label: `${storeName(purchase)} · ${formatPurchaseDate(purchase.purchased_at, { withTime: true })}`,
-    };
-    void navigate('/scan', { replace: true, state: { reread } });
-  };
 
   return (
     <main className="page-container flex min-h-dvh flex-col pt-[max(12px,env(safe-area-inset-top))] animate-tela">
@@ -90,11 +65,15 @@ export function PurchaseDetail() {
 
       <div className="px-5 pt-6">
         {needsReview ? (
-          <Notice titleId="review-title" title={reviewMessage(purchase).title} action={photoLink}>
+          <Notice
+            titleId="review-title"
+            title={reviewMessage(purchase).title}
+            action={<ReceiptActions purchase={purchase} variant="claro" />}
+          >
             {reviewMessage(purchase).text}
           </Notice>
         ) : (
-          <div className="flex justify-center">{photoLink}</div>
+          <ReceiptActions purchase={purchase} variant="secundario" className="justify-center" />
         )}
       </div>
 
@@ -104,16 +83,7 @@ export function PurchaseDetail() {
       </div>
 
       <div className="flex-1" />
-      {needsReview ? (
-        <StickyFooter>
-          <Button onClick={readAgain}>
-            <RefreshCw aria-hidden size={20} />
-            Ler a nota de novo
-          </Button>
-        </StickyFooter>
-      ) : (
-        <div className="h-[max(24px,env(safe-area-inset-bottom))]" />
-      )}
+      <div className="h-[max(24px,env(safe-area-inset-bottom))]" />
 
       <Outlet />
     </main>

@@ -3,6 +3,7 @@ import { Outlet } from 'react-router';
 import { usePurchase } from '../app/loaders';
 import { ItemsSection } from '../components/domain/ItemsSection';
 import { PurchaseHero, StickyFooter } from '../components/domain/PurchaseHero';
+import { ReceiptActions } from '../components/domain/ReceiptActions';
 import { TotalsCard } from '../components/domain/TotalsCard';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -71,6 +72,8 @@ export function Review() {
             </Badge>
           )}
         </p>
+
+        <ReceiptActions purchase={purchase} variant="secundario" className="mt-4 px-5" />
 
         <section aria-labelledby="store-title" className="mt-4">
           <SectionHeader id="store-title" title="Loja" />

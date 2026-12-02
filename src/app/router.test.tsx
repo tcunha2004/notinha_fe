@@ -507,7 +507,7 @@ describe('reading a receipt again', () => {
     return router;
   }
   const reread = async () => {
-    await userEvent.click(await screen.findByRole('button', { name: /Ler a nota de novo/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Reenviar nota/ }));
     await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
   };
   const pick = async () => userEvent.upload(await screen.findByLabelText('Galeria'), photo);
@@ -520,14 +520,14 @@ describe('reading a receipt again', () => {
   it('Scan says which purchase is being read again, and that it will be replaced', async () => {
     openDetail();
     await reread();
-    expect(screen.getByText(new RegExp(`Relendo a nota de ${STORE}`))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`Reenviando a nota de ${STORE}`))).toBeInTheDocument();
     expect(screen.getByText(/será substituída/)).toBeInTheDocument();
   });
 
   it('a plain scan shows no re-read context', async () => {
     renderAt('/scan');
     await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
-    expect(screen.queryByText(/Relendo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Reenviando/)).not.toBeInTheDocument();
   });
 
   it('the photo is sent to replace that purchase', async () => {
@@ -550,18 +550,66 @@ describe('reading a receipt again', () => {
     expect(vi.mocked(watchUpload).mock.calls[0]?.[1].replacePurchaseId).toBeUndefined();
   });
 
-  it('on success it opens the new purchase with fresh data, and Back skips the replaced one', async () => {
-    vi.mocked(watchUpload).mockResolvedValue('p1');
+  it('on success it opens the same purchase with fresh data, and Back skips the camera', async () => {
+    vi.mocked(watchUpload).mockResolvedValue('p2');
     const router = openDetail();
     await reread();
     expect(listPurchases).toHaveBeenCalledTimes(1);
     await pick();
     await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
-    expect(router.state.location.pathname).toBe('/purchases/p1/review');
+    expect(router.state.location.pathname).toBe('/purchases/p2/review');
     expect(listPurchases).toHaveBeenCalledTimes(2); // the list was loaded again after the scan
     await act(() => router.navigate(-1));
-    // Neither the deleted purchase nor the camera: the screen from before the re-read.
+    // Not the camera: the screen from before the re-read.
     expect(router.state.location.pathname).toBe('/purchases');
+  });
+
+  it('an ok purchase also offers to resend the receipt and to see its photo', async () => {
+    renderAt('/purchases/p1');
+    expect(await screen.findByRole('button', { name: 'Reenviar nota' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Ver foto da nota/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/purchases/p1/photo'),
+    );
+  });
+
+  it('the old "Ler a nota de novo" footer is gone', async () => {
+    openDetail();
+    await screen.findByRole('button', { name: 'Reenviar nota' });
+    expect(screen.queryByRole('button', { name: /Ler a nota de novo/ })).not.toBeInTheDocument();
+  });
+
+  it('"Nota lida" shows the photo of the purchase', async () => {
+    renderAt('/purchases/p1/review');
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    expect(screen.getByRole('link', { name: /Ver foto da nota/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/purchases/p1/photo'),
+    );
+  });
+
+  it('resending from "Nota lida" comes back to the same purchase, and Back skips the camera', async () => {
+    vi.mocked(watchUpload).mockResolvedValue('p1');
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/', '/purchases/p1/review'],
+      initialIndex: 1,
+    });
+    render(<RouterProvider router={router} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Reenviar nota' }));
+    const loadsBefore = vi.mocked(getPurchase).mock.calls.length;
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+    expect(screen.getByText(/Reenviando a nota de/)).toBeInTheDocument();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    expect(watchUpload).toHaveBeenCalledExactlyOnceWith(
+      photo,
+      expect.objectContaining({ replacePurchaseId: 'p1' }),
+    );
+    expect(router.state.location.pathname).toBe('/purchases/p1/review');
+    // Same id, but the purchase was loaded again: "Nota lida" shows the new read, not a cached one.
+    expect(vi.mocked(getPurchase).mock.calls.length).toBeGreaterThan(loadsBefore);
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/');
   });
 
   it('Cancelar goes back to the purchase being read again', async () => {
@@ -583,7 +631,7 @@ describe('reading a receipt again', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('A compra original continua como estava');
     await userEvent.click(screen.getByRole('button', { name: 'Tirar outra foto' }));
     await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
-    expect(screen.getByText(new RegExp(`Relendo a nota de ${STORE}`))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`Reenviando a nota de ${STORE}`))).toBeInTheDocument();
   });
 
   it('a photo that is another saved receipt points to it, and the original stays', async () => {
@@ -646,7 +694,9 @@ describe('reading a receipt again', () => {
   it('losing the photo (a refresh) keeps the re-read mode', async () => {
     const reread = { id: 'p2', label: `${STORE} · Hoje, 10:15` };
     renderAt('/scan/processing', { reread });
-    expect(await screen.findByText(new RegExp(`Relendo a nota de ${STORE}`))).toBeInTheDocument();
+    expect(
+      await screen.findByText(new RegExp(`Reenviando a nota de ${STORE}`)),
+    ).toBeInTheDocument();
   });
 
   it('a plain failed upload does not talk about an original purchase', async () => {

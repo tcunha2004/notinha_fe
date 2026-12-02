@@ -145,7 +145,7 @@ async function tryCancel(jobId: string) {
 export function Processing() {
   const navigate = useNavigate();
   const { file, reread } = (useLocation().state as { file?: File; reread?: Reread } | null) ?? {};
-  const replaceId = reread?.id; // "Ler a nota de novo": this purchase is replaced if the read succeeds
+  const replaceId = reread?.id; // "Reenviar nota": this purchase is replaced if the read succeeds
   const [phase, setPhase] = useState<Phase>('reading');
   const [step, setStep] = useState('queued');
   const [slow, setSlow] = useState(false);

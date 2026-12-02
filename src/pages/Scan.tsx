@@ -110,14 +110,14 @@ function DropZone({ onPick }: { onPick: OnPick }) {
 
 export function Scan() {
   const navigate = useNavigate();
-  // "Ler a nota de novo": the photo replaces this purchase.
+  // "Reenviar nota": the photo replaces this purchase.
   const reread = (useLocation().state as { reread?: Reread } | null)?.reread;
   const [error, setError] = useState<string | null>(null);
 
   const pick = (file: File) => {
     const problem = checkImage(file);
     setError(problem);
-    // A re-read keeps replacing history entries (see PurchaseDetail): Back never reaches the old purchase.
+    // A re-read keeps replacing history entries (see ReceiptActions): Back never reaches the old purchase.
     if (!problem) navigate(PROCESSING, { state: { file, reread }, replace: Boolean(reread) });
   };
   const hint =
@@ -161,7 +161,7 @@ export function Scan() {
           <div className="mx-auto mt-3 max-w-sm px-5 text-center">
             <p className="flex items-center justify-center gap-2 text-sm leading-[18px] font-medium">
               <RefreshCw aria-hidden size={16} className="shrink-0 text-marca" />
-              <span className="min-w-0 truncate">Relendo a nota de {reread.label}</span>
+              <span className="min-w-0 truncate">Reenviando a nota de {reread.label}</span>
             </p>
             <p className="mt-1 texto-legenda text-cinza-400">
               A compra atual será substituída se a nova leitura der certo, inclusive as correções
