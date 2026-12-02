@@ -1,15 +1,9 @@
-import type { ItemInput, Product, Purchase, PurchaseStatus } from '../types';
-import { API_BASE, giveUp, request } from './api';
+import type { ItemInput, Product, Purchase } from '../types';
+import { API_BASE, giveUp, NetworkError, request } from './api';
 
-/** The API answered with an error. `status` tells the screens what to show
- *  (401 = logged out, 409 on upload = already saved, see `purchaseId`;
- *  422 on upload = nothing saved, `reason` 'invalid' = not a grocery/pharmacy receipt, otherwise unreadable). */
+/** The API answered with an error. `status` tells the screens what to show (401 = logged out). */
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly purchaseId?: string,
-    readonly reason?: string,
-  ) {
+  constructor(readonly status: number) {
     super(`API error ${status}`);
   }
 }
@@ -76,25 +70,112 @@ export async function deletePurchase(purchaseId: string): Promise<void> {
 /** Opens the receipt photo; the API redirects to a short-lived S3 link. */
 export const photoUrl = (purchaseId: string) => `${API_BASE}/purchases/${purchaseId}/photo`;
 
-/** Sends the receipt photo; resolves once the agent has read and saved it. */
-/** `signal` aborts the upload (Cancelar): the API then stops reading and saves nothing. */
-export async function uploadInvoice(
-  file: File,
-  signal?: AbortSignal,
-): Promise<{ id: string; status: PurchaseStatus }> {
+/** The pipeline of an upload job, as the API reports it. */
+export interface UploadJob {
+  status: 'processing' | 'done' | 'failed' | 'cancelled';
+  /** The pipeline node running now: extract, lookup, interpret, store_logo, save, smart_list_check. */
+  step: string;
+  purchase_id?: string;
+  reason?: string;
+}
+
+/** Why a job did not end in a saved purchase. The first five come from the API (`duplicate` carries
+ *  the existing purchase); `lost` = the API no longer knows the job (restart, expired) and
+ *  `timeout` = it took longer than we wait. */
+export type UploadFailure =
+  'unreadable' | 'invalid' | 'duplicate' | 'unavailable' | 'unexpected' | 'lost' | 'timeout';
+
+export class UploadError extends Error {
+  constructor(
+    readonly reason: UploadFailure,
+    readonly purchaseId?: string,
+  ) {
+    super(`Upload failed: ${reason}`);
+  }
+}
+
+/** Sends the receipt photo; the API answers at once with the job that reads it (a proxy would cut a
+ *  request that waited for the AI). Errors are `ApiError` (401 = logged out, 413 = photo too big for the
+ *  host's limit). No time limit: the body is a big upload. */
+export async function startUpload(file: File, signal?: AbortSignal): Promise<string> {
   const body = new FormData();
   body.append('image', file);
   const response = await request('/invoice/upload_invoice', { method: 'POST', body, signal });
-  // 409 = same store, date and time already saved: the body points to that purchase.
-  if (response.status === 409) {
-    const { detail } = (await response.json()) as { detail: { purchase_id: string } };
-    throw new ApiError(409, detail.purchase_id);
-  }
-  if (response.status === 422) {
-    const body = (await response.json().catch(() => null)) as {
-      detail?: { reason?: string };
-    } | null;
-    throw new ApiError(422, undefined, body?.detail?.reason);
-  }
+  return (await json<{ job_id: string }>(response)).job_id;
+}
+
+/** undefined when the API doesn't know the job: unknown, expired or someone else's. */
+export async function getUploadJob(jobId: string): Promise<UploadJob | undefined> {
+  const response = await request(`/invoice/jobs/${encodeURIComponent(jobId)}`, {
+    signal: giveUp(),
+  });
+  if (response.status === 404) return undefined;
   return json(response);
+}
+
+/** Cancelar: the API stops the job before its next step and the purchase is not saved. If it had
+ *  already finished, the state is still `done` (the purchase stands): the caller must look at it.
+ *  undefined when the API doesn't know the job. */
+export async function cancelUpload(jobId: string): Promise<UploadJob | undefined> {
+  const response = await request(`/invoice/jobs/${encodeURIComponent(jobId)}/cancel`, {
+    method: 'POST',
+    signal: giveUp(),
+  });
+  if (response.status === 404) return undefined;
+  return json(response);
+}
+
+/** Polls a job this often, and gives up after the maximum (the API's own limits add up to a few minutes). */
+const POLL_MS = 1500;
+const MAX_WAIT_MS = 5 * 60_000;
+/** Polls that fail in a row (no network, API 5xx) before the failure is shown. */
+const MAX_POLL_FAILURES = 3;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Sends the photo and follows its job until the purchase is saved: resolves to the purchase id,
+ *  reports the job and each real step on the way. Rejects with `UploadError` (the job failed, was lost
+ *  or took too long), `ApiError` or `NetworkError`. Aborting `signal` stops it (it rejects).
+ *  It does not cancel the job: see `cancelUpload`. */
+export async function watchUpload(
+  file: File,
+  opts: {
+    signal: AbortSignal;
+    onJob: (jobId: string) => void;
+    onStep: (step: string) => void;
+    pollMs?: number;
+    maxWaitMs?: number;
+  },
+): Promise<string> {
+  const { signal, pollMs = POLL_MS, maxWaitMs = MAX_WAIT_MS } = opts;
+  const jobId = await startUpload(file, signal);
+  opts.onJob(jobId);
+  const deadline = Date.now() + maxWaitMs;
+  let failures = 0;
+  for (;;) {
+    signal.throwIfAborted();
+    if (Date.now() > deadline) throw new UploadError('timeout');
+    let job: UploadJob | undefined;
+    try {
+      job = await getUploadJob(jobId);
+      failures = 0;
+    } catch (error) {
+      signal.throwIfAborted();
+      const transient =
+        error instanceof NetworkError || (error instanceof ApiError && error.status >= 500);
+      if (!transient || ++failures >= MAX_POLL_FAILURES) throw error;
+      await sleep(pollMs);
+      continue;
+    }
+    signal.throwIfAborted();
+    if (!job) throw new UploadError('lost');
+    opts.onStep(job.step);
+    if (job.status === 'done' && job.purchase_id) return job.purchase_id;
+    if (job.status === 'failed') {
+      throw new UploadError((job.reason as UploadFailure) ?? 'unexpected', job.purchase_id);
+    }
+    // Cancelled by someone else (another tab): nothing to wait for.
+    if (job.status === 'cancelled') throw new UploadError('lost');
+    await sleep(pollMs);
+  }
 }

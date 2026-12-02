@@ -26,7 +26,9 @@ import {
   listPurchases,
   saveItem,
   saveTotal,
-  uploadInvoice,
+  cancelUpload,
+  UploadError,
+  watchUpload,
 } from '../services/purchases';
 import { routes } from './router';
 
@@ -53,7 +55,8 @@ vi.mock('../services/purchases', async (importOriginal) => ({
   saveTotal: vi.fn(),
   deleteItem: vi.fn(),
   deletePurchase: vi.fn(),
-  uploadInvoice: vi.fn(),
+  watchUpload: vi.fn(),
+  cancelUpload: vi.fn(),
 }));
 
 /** The login screen's headline. */
@@ -74,7 +77,9 @@ beforeEach(() => {
 function renderAt(path: string, state?: unknown) {
   const [pathname = '', search] = path.split('?');
   const entry = { pathname, search: search ? `?${search}` : '', state };
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />);
+  return render(
+    <RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />,
+  );
 }
 
 /** The decorative images on screen (alt=""): photos, logos, icons. */
@@ -313,7 +318,7 @@ describe('purchases are loaded once for all tabs', () => {
   });
 
   it('are fresh after sending a receipt: the shell is rebuilt on the way back', async () => {
-    vi.mocked(uploadInvoice).mockResolvedValue({ id: 'p1', status: 'ok' });
+    vi.mocked(watchUpload).mockResolvedValue('p1');
     renderAt('/');
     await screen.findByRole('heading', { level: 1, name: 'Início' });
     await userEvent.click(tab('Enviar nota'));
@@ -494,24 +499,97 @@ describe('sending a receipt', () => {
 
   const photo = new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' });
   const processing = () => renderAt('/scan/processing', { file: photo });
+  type Watch = Parameters<typeof watchUpload>[1];
+  /** The photo is being read: the job exists and reports `steps`; nothing finishes. */
+  const reading = (...steps: string[]) =>
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob, onStep }: Watch) => {
+      onJob('j1');
+      steps.forEach(onStep);
+      return new Promise(() => {});
+    });
 
   it('picking a photo starts reading it', async () => {
-    vi.mocked(uploadInvoice).mockReturnValue(new Promise(() => {})); // still reading
+    reading();
     renderAt('/scan');
     await userEvent.upload(await screen.findByLabelText('Galeria'), photo);
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' }),
     ).toBeInTheDocument();
-    expect(uploadInvoice).toHaveBeenCalledExactlyOnceWith(photo, expect.any(AbortSignal));
+    expect(watchUpload).toHaveBeenCalledExactlyOnceWith(
+      photo,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 
-  it('Cancelar aborts the upload, so the API saves nothing', async () => {
-    vi.mocked(uploadInvoice).mockReturnValue(new Promise(() => {})); // still reading
+  const current = () =>
+    screen.getByRole('list', { name: 'Etapas' }).querySelector('[aria-current]');
+
+  it('the steps follow the real step of the job, and never claim the photo is saved early', async () => {
+    reading('extract');
     processing();
-    await userEvent.click(await screen.findByRole('link', { name: 'Cancelar' }));
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(current()).toHaveTextContent('Lendo a nota');
+    expect(screen.getByText('Etapa 2 de 3')).toBeInTheDocument();
+    expect(screen.queryByText(/Guardada com segurança/)).not.toBeInTheDocument();
+  });
+
+  it.each(['store_logo', 'save'])('once the job reaches %s, it is saving', async (step) => {
+    reading('extract', 'lookup', 'interpret', step);
+    processing();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(current()).toHaveTextContent('Salvando a compra');
+    expect(screen.getByText('Etapa 3 de 3')).toBeInTheDocument();
+    expect(screen.queryByText(/Guardada com segurança/)).not.toBeInTheDocument();
+  });
+
+  it('Cancelar aborts the polling and cancels the job, then goes home', async () => {
+    reading('extract');
+    vi.mocked(cancelUpload).mockResolvedValue({ status: 'cancelled', step: 'extract' });
+    processing();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();
-    const [, signal] = vi.mocked(uploadInvoice).mock.calls[0] ?? [];
-    expect(signal?.aborted).toBe(true);
+    expect(cancelUpload).toHaveBeenCalledExactlyOnceWith('j1');
+    expect(vi.mocked(watchUpload).mock.calls[0]?.[1].signal.aborted).toBe(true);
+  });
+
+  it('Cancelar too late (the purchase was already saved) opens that purchase', async () => {
+    reading('save');
+    vi.mocked(cancelUpload).mockResolvedValue({
+      status: 'done',
+      step: 'smart_list_check',
+      purchase_id: 'p1',
+    });
+    processing();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Nota lida' })).toBeInTheDocument();
+    expect(getPurchase).toHaveBeenCalledWith('p1');
+  });
+
+  it('Cancelar still leaves when the API cannot be reached', async () => {
+    reading('extract');
+    vi.mocked(cancelUpload).mockRejectedValue(new NetworkError());
+    processing();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();
+  });
+
+  it('leaving the screen any other way cancels the job too', async () => {
+    reading('extract');
+    const { unmount } = processing();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    unmount();
+    expect(cancelUpload).toHaveBeenCalledExactlyOnceWith('j1');
+  });
+
+  it('a finished upload is not cancelled when the screen goes away', async () => {
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
+      onJob('j1');
+      return 'p1';
+    });
+    const { unmount } = processing();
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    unmount();
+    expect(cancelUpload).not.toHaveBeenCalled();
   });
 
   it('a photo over 10 MB is refused before uploading', async () => {
@@ -520,7 +598,7 @@ describe('sending a receipt', () => {
     renderAt('/scan');
     await userEvent.upload(await screen.findByLabelText('Galeria'), big);
     expect(await screen.findByRole('alert')).toHaveTextContent('A foto passa de 10 MB');
-    expect(uploadInvoice).not.toHaveBeenCalled();
+    expect(watchUpload).not.toHaveBeenCalled();
   });
 
   it('opening the processing screen without a photo goes back to the camera', async () => {
@@ -533,7 +611,7 @@ describe('sending a receipt', () => {
   const success = { level: 1, name: 'Nota lida' } as const;
 
   it('ok opens the read purchase with the sum check', async () => {
-    vi.mocked(uploadInvoice).mockResolvedValue({ id: 'p1', status: 'ok' });
+    vi.mocked(watchUpload).mockResolvedValue('p1');
     processing();
     await screen.findByRole('heading', success);
     expect(getPurchase).toHaveBeenCalledWith('p1');
@@ -541,15 +619,15 @@ describe('sending a receipt', () => {
     expect(screen.getByText('Mercado Bom Dia')).toBeInTheDocument();
   });
 
-  it('needs_review opens the read purchase with the warning', async () => {
-    vi.mocked(uploadInvoice).mockResolvedValue({ id: 'p2', status: 'needs_review' });
+  it('a purchase that needs review opens with the warning', async () => {
+    vi.mocked(watchUpload).mockResolvedValue('p2');
     processing();
     await screen.findByRole('heading', success);
     expect(screen.getByRole('status')).toHaveTextContent('não confere');
   });
 
   it('unreadable photo explains it and offers a new photo', async () => {
-    vi.mocked(uploadInvoice).mockRejectedValue(new ApiError(422));
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('unreadable'));
     processing();
     const heading = await screen.findByRole('heading', {
       level: 1,
@@ -564,7 +642,7 @@ describe('sending a receipt', () => {
   });
 
   it('an already saved receipt points to the existing purchase', async () => {
-    vi.mocked(uploadInvoice).mockRejectedValue(new ApiError(409, 'p2'));
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('duplicate', 'p2'));
     processing();
     const heading = await screen.findByRole('heading', {
       level: 1,
@@ -578,19 +656,36 @@ describe('sending a receipt', () => {
     ).toBeInTheDocument();
   });
 
-  it('a network failure resends the same photo', async () => {
-    vi.mocked(uploadInvoice)
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce({ id: 'p2', status: 'ok' });
+  // Each failure has its own message; only a real network error blames the connection.
+  it.each([
+    [new UploadError('invalid'), 'Essa nota não é de mercado', 'Enviar outra nota'],
+    [new UploadError('unavailable'), 'A leitura está instável', 'Tentar de novo'],
+    [new ApiError(503), 'A leitura está instável', 'Tentar de novo'],
+    [new UploadError('unexpected'), 'Algo deu errado do nosso lado', 'Tentar de novo'],
+    [new ApiError(500), 'Algo deu errado do nosso lado', 'Tentar de novo'],
+    [new UploadError('lost'), 'Perdemos o andamento do envio', 'Tentar de novo'],
+    [new UploadError('timeout'), 'A leitura está demorando demais', 'Tentar de novo'],
+    [new ApiError(413), 'A foto é grande demais', 'Tirar outra foto'],
+  ])('%o shows its own message', async (error, title, action) => {
+    vi.mocked(watchUpload).mockRejectedValue(error);
+    processing();
+    await screen.findByRole('heading', { level: 1, name: title });
+    expect(screen.getByRole('button', { name: action })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/conexão/);
+  });
+
+  it('only a network failure says to check the connection, and resends the same photo', async () => {
+    vi.mocked(watchUpload).mockRejectedValueOnce(new NetworkError()).mockResolvedValueOnce('p2');
     processing();
     await screen.findByRole('heading', { level: 1, name: 'Não deu pra enviar agora' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Confira sua conexão');
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(await screen.findByRole('heading', success)).toBeInTheDocument();
-    expect(uploadInvoice).toHaveBeenNthCalledWith(2, photo, expect.any(AbortSignal));
+    expect(watchUpload).toHaveBeenNthCalledWith(2, photo, expect.anything());
   });
 
   it('an expired session goes to login', async () => {
-    vi.mocked(uploadInvoice).mockRejectedValue(new ApiError(401));
+    vi.mocked(watchUpload).mockRejectedValue(new ApiError(401));
     processing();
     vi.mocked(getMe).mockResolvedValue(null);
     expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
