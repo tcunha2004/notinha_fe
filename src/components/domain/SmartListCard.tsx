@@ -43,14 +43,8 @@ export function SmartListWarning({ warning }: { warning: NonNullable<SmartList['
 export function SmartListEmpty({ progress }: { progress: number }) {
   return (
     <section className="flex flex-col gap-3 rounded-lg border-[1.5px] border-dashed border-linha p-4">
-      <h2 className="flex items-center gap-2 texto-corpo-forte">
-        {/* <span className="grid size-8 place-items-center rounded-full bg-marca text-branco">
-          <SmartListIcon aria-hidden size={18} />
-        </span> */}
-        Lista Inteligente
-      </h2>
       <p className="texto-legenda text-pretty text-texto-secundario">
-        Ela aprende o ritmo das suas compras e avisa o que está acabando. Precisa de pelo menos 3
+        O Notinha aprende o ritmo das suas compras e te avisa o que está acabando. É necessário pelo menos 3
         notas com os mesmos produtos.
       </p>
       <ProgressBar
