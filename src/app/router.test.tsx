@@ -345,6 +345,12 @@ describe('purchases are loaded once for all tabs', () => {
     expect(await screen.findByText('Hortifruti Sol Nascente')).toBeInTheDocument();
   });
 
+  it('an error that is not about the connection still shows the error page', async () => {
+    vi.mocked(listPurchases).mockRejectedValue(new ApiError(403));
+    renderAt('/purchases');
+    expect(await screen.findByText('Algo deu errado')).toBeInTheDocument();
+  });
+
   it('Início keeps the Lista Inteligente card when the purchases are unavailable', async () => {
     vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
     renderAt('/');

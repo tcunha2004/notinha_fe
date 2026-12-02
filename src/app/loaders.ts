@@ -56,13 +56,16 @@ export async function logoutAction() {
 /** Every purchase, loaded ONCE by the `shell` route for Início, Compras, Produtos and Categorias.
  *  Resolves to `null` when they can't be read (no network, API down), so the screens say so and the
  *  Lista Inteligente, which sits under the same route, keeps working from its saved copy.
- *  A 401 still throws: the error page sends it to the login. */
+ *  Anything else throws: a 401 ends at the error page, which sends it to the login. */
 export async function purchasesLoader(): Promise<Purchase[] | null> {
   try {
     return await listPurchases();
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) throw error;
-    return null;
+    // Only "can't reach it" is tolerated; a 401 (login), a 403 or a bug must reach the error page.
+    if (error instanceof NetworkError || (error instanceof ApiError && error.status >= 500)) {
+      return null;
+    }
+    throw error;
   }
 }
 
