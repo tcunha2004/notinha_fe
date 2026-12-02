@@ -8,6 +8,7 @@ import {
   getTotals,
   groupByMonth,
   cheapestVariant,
+  filterPurchases,
   groupByProduct,
   groupProducts,
   listBrands,
@@ -38,6 +39,44 @@ describe('purchase math', () => {
     const [nov, oct] = groupByMonth(purchases);
     expect(nov).toMatchObject({ key: '2026-11', total: 1248.9, count: 7, average: 178.41 });
     expect(oct).toMatchObject({ key: '2026-10', total: 684.77, count: 3 });
+  });
+});
+
+describe('filterPurchases', () => {
+  const ids = (query: string) => filterPurchases(purchases, query).map((p) => p.id);
+
+  it('keeps everything for a blank query', () => {
+    expect(filterPurchases(purchases, '')).toBe(purchases);
+    expect(filterPurchases(purchases, '   ')).toBe(purchases);
+  });
+
+  it('matches the store name, ignoring case and accents', () => {
+    expect(ids('EMPORIO')).toEqual(
+      purchases.filter((p) => p.store?.name === 'Empório Central').map((p) => p.id),
+    );
+    expect(ids('empório').length).toBeGreaterThan(0);
+  });
+
+  it('matches item names, product name or receipt text, ignoring accents', () => {
+    expect(ids('pao')).toEqual(['p1']); // product "Pão francês"
+    expect(ids('PAO FRANCES')).toEqual(['p1']); // receipt text
+    expect(ids('pão')).toEqual(ids('pao'));
+  });
+
+  it('matches purchases without a store or product by their receipt text', () => {
+    const [first] = purchases as [Purchase];
+    const [item] = first.items as [PurchaseItem];
+    const bare: Purchase = {
+      ...first,
+      store: null,
+      items: [{ ...item, product: null, raw_description: 'LEITE INTEGRAL' }],
+    };
+    expect(filterPurchases([bare], 'leite')).toEqual([bare]);
+    expect(filterPurchases([bare], 'loja')).toEqual([]);
+  });
+
+  it('returns nothing when nothing matches', () => {
+    expect(ids('zzzz')).toEqual([]);
   });
 });
 
