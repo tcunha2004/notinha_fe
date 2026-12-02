@@ -341,7 +341,7 @@ describe('purchases are loaded once for all tabs', () => {
     vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
     renderAt('/');
     expect(await screen.findByText('Sem conexão com as compras')).toBeInTheDocument();
-    expect(screen.getByText('Mais barato no Assaí')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Lista Inteligente.*Assaí/ })).toBeInTheDocument();
   });
 
   it.each(['/categories', '/products'])('%s also says so', async (path) => {
