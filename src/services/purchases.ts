@@ -104,10 +104,16 @@ export class UploadError extends Error {
 
 /** Sends the receipt photo; the API answers at once with the job that reads it (a proxy would cut a
  *  request that waited for the AI). Errors are `ApiError` (401 = logged out, 413 = photo too big for the
- *  host's limit). No time limit: the body is a big upload. */
-export async function startUpload(file: File, signal?: AbortSignal): Promise<string> {
+ *  host's limit). No time limit: the body is a big upload. `replacePurchaseId` ("Ler a nota de novo"): the
+ *  API swaps that purchase for the new one, only if the read succeeds. */
+export async function startUpload(
+  file: File,
+  signal?: AbortSignal,
+  replacePurchaseId?: string,
+): Promise<string> {
   const body = new FormData();
   body.append('image', file);
+  if (replacePurchaseId) body.append('replace_purchase_id', replacePurchaseId);
   const response = await request('/invoice/upload_invoice', { method: 'POST', body, signal });
   return (await json<{ job_id: string }>(response)).job_id;
 }
@@ -151,12 +157,14 @@ export async function watchUpload(
     signal: AbortSignal;
     onJob: (jobId: string) => void;
     onStep: (step: string) => void;
+    /** The purchase this read replaces. */
+    replacePurchaseId?: string;
     pollMs?: number;
     maxWaitMs?: number;
   },
 ): Promise<string> {
   const { signal, pollMs = POLL_MS, maxWaitMs = MAX_WAIT_MS } = opts;
-  const jobId = await startUpload(file, signal);
+  const jobId = await startUpload(file, signal, opts.replacePurchaseId);
   opts.onJob(jobId);
   const deadline = Date.now() + maxWaitMs;
   let failures = 0;

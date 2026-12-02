@@ -6,6 +6,7 @@ import { Button } from '../components/ui/Button';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { NetworkError } from '../services/api';
 import { ApiError, cancelUpload, UploadError, watchUpload } from '../services/purchases';
+import type { Reread } from '../types';
 
 /** After this long, reassure the user it hasn't frozen (the agent may retry up to 3x). */
 const SLOW_MS = 10_000;
@@ -73,6 +74,16 @@ function problemOf(error: unknown): Problem | undefined {
   return 'unexpected';
 }
 
+/** Reasons with which a job failed on its own, leaving the purchase being read again untouched (`lost` and
+ *  `timeout` may have replaced it: those texts send the user to check Compras). */
+const ORIGINAL_STAYS: string[] = [
+  'unreadable',
+  'invalid',
+  'duplicate',
+  'unavailable',
+  'unexpected',
+];
+
 const lineWidths = ['w-[70%]', 'w-[92%]', 'w-[56%]', null, 'w-[84%]', 'w-[60%]', 'w-[78%]'];
 
 /** Receipt thumbnail: ink lines for what was read, gray for what's still coming. */
@@ -133,11 +144,13 @@ async function tryCancel(jobId: string) {
 
 export function Processing() {
   const navigate = useNavigate();
-  const file = (useLocation().state as { file?: File } | null)?.file;
+  const { file, reread } = (useLocation().state as { file?: File; reread?: Reread } | null) ?? {};
+  const replaceId = reread?.id; // "Ler a nota de novo": this purchase is replaced if the read succeeds
   const [phase, setPhase] = useState<Phase>('reading');
   const [step, setStep] = useState('queued');
   const [slow, setSlow] = useState(false);
   const [existingId, setExistingId] = useState<string>();
+  const [originalStays, setOriginalStays] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [attempt, setAttempt] = useState(0); // "Tentar de novo" bumps it to upload again
   const controller = useRef<AbortController>(undefined);
@@ -154,7 +167,12 @@ export function Processing() {
     controller.current = abort;
     jobId.current = undefined;
     settled.current = false;
-    watchUpload(file, { signal, onJob: (id) => (jobId.current = id), onStep: setStep }).then(
+    watchUpload(file, {
+      signal,
+      onJob: (id) => (jobId.current = id),
+      onStep: setStep,
+      replacePurchaseId: replaceId,
+    }).then(
       (purchaseId) => {
         // An aborted attempt (StrictMode, Cancelar) must not touch the state of the current one.
         if (signal.aborted) return;
@@ -168,6 +186,13 @@ export function Processing() {
         const problem = problemOf(error);
         if (!problem) return navigate('/login', { replace: true });
         if (problem === 'duplicate') setExistingId((error as UploadError).purchaseId);
+        // Only when the job certainly did not replace anything: it failed on its own, or never started.
+        // An error while following a job that may still run (polling 5xx) promises nothing.
+        setOriginalStays(
+          error instanceof UploadError
+            ? ORIGINAL_STAYS.includes(error.reason)
+            : error instanceof ApiError && !jobId.current,
+        );
         // We stop waiting, so the job must stop too; if it had just finished, the purchase stands.
         if (problem === 'timeout' && jobId.current) {
           const job = await tryCancel(jobId.current);
@@ -185,7 +210,7 @@ export function Processing() {
       // still be saved (it then shows in Compras). Close that window with a client token if it bites.
       if (jobId.current && !settled.current) void tryCancel(jobId.current);
     };
-  }, [file, attempt, navigate]);
+  }, [file, replaceId, attempt, navigate]);
 
   useEffect(() => {
     if (phase !== 'reading') {
@@ -197,7 +222,7 @@ export function Processing() {
   }, [phase]);
 
   // Opened by URL or after a refresh lost the photo: nothing to read.
-  if (!file) return <Navigate to="/scan" replace />;
+  if (!file) return <Navigate to="/scan" replace state={{ reread }} />;
 
   const retry = () => {
     setSlow(false);
@@ -205,7 +230,8 @@ export function Processing() {
     setPhase('reading');
     setAttempt((n) => n + 1);
   };
-  const newPhoto = () => navigate('/scan', { replace: true });
+  const newPhoto = () => navigate('/scan', { replace: true, state: { reread } });
+  const original = reread ? `/purchases/${reread.id}` : '/';
   // Cancelar: the API answers what became of the job. A purchase that was already saved stays saved,
   // so we show it instead of pretending it was cancelled.
   const cancel = async () => {
@@ -214,7 +240,7 @@ export function Processing() {
     const job = jobId.current ? await tryCancel(jobId.current) : undefined;
     if (job?.status === 'done' && job.purchase_id) {
       navigate(`/purchases/${job.purchase_id}/review`, { replace: true });
-    } else navigate('/');
+    } else navigate(original, { replace: Boolean(reread) });
   };
   const shell =
     'flex min-h-dvh flex-col pt-[max(24px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))]';
@@ -265,6 +291,11 @@ export function Processing() {
             {problem.title}
           </h1>
           <p className="texto-corpo text-texto-secundario">{problem.text}</p>
+          {reread && originalStays && (
+            <p className="texto-corpo text-texto-secundario">
+              A compra original continua como estava.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-3">
@@ -277,9 +308,16 @@ export function Processing() {
           ) : (
             <Button onClick={retry}>Tentar de novo</Button>
           )}
-          <Button variant="secundario" to="/">
-            Voltar para o início
-          </Button>
+          {reread ? (
+            // Replaces this screen: Back would run the replacing upload again.
+            <Button variant="secundario" onClick={() => void navigate(original, { replace: true })}>
+              Voltar para a compra
+            </Button>
+          ) : (
+            <Button variant="secundario" to="/">
+              Voltar para o início
+            </Button>
+          )}
         </div>
       </div>
     </main>

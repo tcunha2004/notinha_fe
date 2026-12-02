@@ -133,6 +133,10 @@ src/
 | `/purchases`                          | Compras                                             |
 | `/purchases/:id`                      | Detalhe da compra (items also open the edit sheet)  |
 
+`/scan` opened with `state.reread` (`{ id, label }`, set by "Ler a nota de novo" on the purchase detail) shows which
+purchase is being read again and sends the photo with `replace_purchase_id`: the API replaces that purchase if the
+read succeeds. Scan and Processing replace their history entries then, so Back never lands on the replaced purchase.
+
 ## Design notes
 
 - Every color, font size and radius is a token in `src/styles/index.css` (Tailwind's default palette is
