@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
@@ -534,13 +535,20 @@ describe('sending a receipt', () => {
     expect(screen.queryByText(/Guardada com segurança/)).not.toBeInTheDocument();
   });
 
-  it.each(['store_logo', 'save'])('once the job reaches %s, it is saving', async (step) => {
+  it.each(['save', 'smart_list_check'])('once the job reaches %s, it is saving', async (step) => {
     reading('extract', 'lookup', 'interpret', step);
     processing();
     await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
     expect(current()).toHaveTextContent('Salvando a compra');
     expect(screen.getByText('Etapa 3 de 3')).toBeInTheDocument();
     expect(screen.queryByText(/Guardada com segurança/)).not.toBeInTheDocument();
+  });
+
+  it('the logo search (store_logo) still belongs to reading, not to saving', async () => {
+    reading('extract', 'store_logo');
+    processing();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(current()).toHaveTextContent('Lendo a nota');
   });
 
   it('Cancelar aborts the polling and cancels the job, then goes home', async () => {
@@ -580,6 +588,47 @@ describe('sending a receipt', () => {
     await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
     unmount();
     expect(cancelUpload).toHaveBeenCalledExactlyOnceWith('j1');
+  });
+
+  it('in StrictMode an aborted first attempt does not stop the second from being cancelled', async () => {
+    let jobs = 0;
+    vi.mocked(watchUpload).mockImplementation(
+      (_file, { signal, onJob }: Watch) =>
+        new Promise((_resolve, reject) => {
+          onJob(`j${++jobs}`);
+          signal.addEventListener('abort', () => reject(signal.reason));
+        }),
+    );
+    const entry = { pathname: '/scan/processing', search: '', state: { file: photo } };
+    const { unmount } = render(
+      <StrictMode>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />
+      </StrictMode>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    unmount();
+    expect(cancelUpload).toHaveBeenCalledWith('j2');
+  });
+
+  it('a timeout cancels the job, so it cannot save behind the error screen', async () => {
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
+      onJob('j1');
+      throw new UploadError('timeout');
+    });
+    vi.mocked(cancelUpload).mockResolvedValue({ status: 'cancelled', step: 'extract' });
+    processing();
+    await screen.findByRole('heading', { level: 1, name: 'A leitura está demorando demais' });
+    expect(cancelUpload).toHaveBeenCalledExactlyOnceWith('j1');
+  });
+
+  it('a timeout that finds the purchase already saved opens it', async () => {
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
+      onJob('j1');
+      throw new UploadError('timeout');
+    });
+    vi.mocked(cancelUpload).mockResolvedValue({ status: 'done', step: 'save', purchase_id: 'p1' });
+    processing();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Nota lida' })).toBeInTheDocument();
   });
 
   it('a finished upload is not cancelled when the screen goes away', async () => {

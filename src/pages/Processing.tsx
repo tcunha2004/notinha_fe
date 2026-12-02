@@ -96,8 +96,9 @@ function ReceiptThumb() {
   );
 }
 
-/** The API's pipeline nodes that store the purchase; the ones before them read it. */
-const SAVING_STEPS = ['store_logo', 'save', 'smart_list_check'];
+/** The API's pipeline nodes that store the purchase; the ones before them (reading, the store's
+ *  logo search) come first. */
+const SAVING_STEPS = ['save', 'smart_list_check'];
 
 /** The steps follow the job's real step: "Salvando a compra" only starts once the pipeline got there. */
 function readingSteps(step: string, slow: boolean): Step[] {
@@ -155,19 +156,27 @@ export function Processing() {
     settled.current = false;
     watchUpload(file, { signal, onJob: (id) => (jobId.current = id), onStep: setStep }).then(
       (purchaseId) => {
+        // An aborted attempt (StrictMode, Cancelar) must not touch the state of the current one.
+        if (signal.aborted) return;
         settled.current = true;
         // Straight to "Nota lida": it shows what was read and whether it needs a review.
-        if (!signal.aborted) navigate(`/purchases/${purchaseId}/review`, { replace: true });
+        navigate(`/purchases/${purchaseId}/review`, { replace: true });
       },
-      (error: unknown) => {
-        settled.current = true;
+      async (error: unknown) => {
         if (signal.aborted) return;
+        settled.current = true;
         const problem = problemOf(error);
-        if (!problem) navigate('/login', { replace: true });
-        else {
-          if (problem === 'duplicate') setExistingId((error as UploadError).purchaseId);
-          setPhase(problem);
+        if (!problem) return navigate('/login', { replace: true });
+        if (problem === 'duplicate') setExistingId((error as UploadError).purchaseId);
+        // We stop waiting, so the job must stop too; if it had just finished, the purchase stands.
+        if (problem === 'timeout' && jobId.current) {
+          const job = await tryCancel(jobId.current);
+          if (signal.aborted) return;
+          if (job?.status === 'done' && job.purchase_id) {
+            return navigate(`/purchases/${job.purchase_id}/review`, { replace: true });
+          }
         }
+        setPhase(problem);
       },
     );
     return () => {

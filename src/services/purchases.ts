@@ -82,8 +82,16 @@ export interface UploadJob {
 /** Why a job did not end in a saved purchase. The first five come from the API (`duplicate` carries
  *  the existing purchase); `lost` = the API no longer knows the job (restart, expired) and
  *  `timeout` = it took longer than we wait. */
-export type UploadFailure =
-  'unreadable' | 'invalid' | 'duplicate' | 'unavailable' | 'unexpected' | 'lost' | 'timeout';
+const FAILURES = [
+  'unreadable',
+  'invalid',
+  'duplicate',
+  'unavailable',
+  'unexpected',
+  'lost',
+  'timeout',
+] as const;
+export type UploadFailure = (typeof FAILURES)[number];
 
 export class UploadError extends Error {
   constructor(
@@ -172,7 +180,8 @@ export async function watchUpload(
     opts.onStep(job.step);
     if (job.status === 'done' && job.purchase_id) return job.purchase_id;
     if (job.status === 'failed') {
-      throw new UploadError((job.reason as UploadFailure) ?? 'unexpected', job.purchase_id);
+      const known = (FAILURES as readonly string[]).includes(job.reason ?? '');
+      throw new UploadError(known ? (job.reason as UploadFailure) : 'unexpected', job.purchase_id);
     }
     // Cancelled by someone else (another tab): nothing to wait for.
     if (job.status === 'cancelled') throw new UploadError('lost');

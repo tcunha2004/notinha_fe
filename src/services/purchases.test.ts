@@ -102,6 +102,13 @@ describe('watchUpload', () => {
     },
   );
 
+  it('a reason this version does not know is an unexpected failure', async () => {
+    fetchMock
+      .mockResolvedValueOnce(accepted())
+      .mockResolvedValueOnce(job('failed', { reason: 'brand_new_reason' }));
+    await expect(watchUpload(photo, opts())).rejects.toMatchObject({ reason: 'unexpected' });
+  });
+
   it('a duplicate carries the existing purchase', async () => {
     fetchMock
       .mockResolvedValueOnce(accepted())
