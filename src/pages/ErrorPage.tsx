@@ -1,9 +1,13 @@
-import { isRouteErrorResponse, useRouteError } from 'react-router';
+import { isRouteErrorResponse, Navigate, useRouteError } from 'react-router';
 import { Button } from '../components/ui/Button';
+import { ApiError } from '../services/purchases';
 
 /** Short title + one sentence + one action. */
 export function ErrorPage() {
   const error = useRouteError();
+  // Root boundary: any screen's request that finds the session expired ends up here, so one check
+  // covers every loader (the session guard doesn't re-run between tabs).
+  if (error instanceof ApiError && error.status === 401) return <Navigate to="/login" replace />;
   const notFound = isRouteErrorResponse(error) && error.status === 404;
   return (
     <main className="page-container flex min-h-dvh flex-col justify-center gap-2 px-5">

@@ -199,6 +199,24 @@ describe('routes render without crashing', () => {
   });
 });
 
+describe('expired session with the app open', () => {
+  // The session guard doesn't re-run between tabs, so the screen's own request finds out first.
+  it('a 401 from a screen loader goes to login, not the error page', async () => {
+    vi.mocked(getMe).mockResolvedValueOnce(user).mockResolvedValue(null); // expired by the time of /login
+    vi.mocked(getPurchase).mockRejectedValue(new ApiError(401));
+    renderAt('/purchases/p1');
+    expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+    expect(screen.queryByText('Algo deu errado')).not.toBeInTheDocument();
+  });
+
+  it('a 401 from the Lista Inteligente goes to login', async () => {
+    vi.mocked(getMe).mockResolvedValueOnce(user).mockResolvedValue(null);
+    vi.mocked(getSmartList).mockRejectedValue(new ApiError(401));
+    renderAt('/smart-list');
+    expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+  });
+});
+
 describe('authentication', () => {
   it.each(['/', '/scan', '/purchases/p2'])(
     'logged out: %s shows the login screen',
