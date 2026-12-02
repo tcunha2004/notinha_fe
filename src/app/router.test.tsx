@@ -279,6 +279,14 @@ describe('purchases are loaded once for all tabs', () => {
     expect(listPurchases).toHaveBeenCalledTimes(1);
   });
 
+  it('leaving Categorias (its filter lives in the URL) does not fetch them again', async () => {
+    renderAt('/categories?c=HORTIFRUTI');
+    await screen.findByRole('heading', { level: 1, name: 'Categorias' });
+    await userEvent.click(await screen.findByRole('link', { name: 'Voltar' }));
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+  });
+
   it('a Lista Inteligente tap does not fetch them', async () => {
     renderAt('/smart-list');
     await userEvent.click(await screen.findByRole('button', { name: 'Riscar Leite integral' }));

@@ -73,8 +73,17 @@ export const routes: RouteObject[] = [
             // Mutations (any action) and leaving the shell (scan -> review) do refresh them. The list's
             // taps never touch purchases, and offline they would wipe what is on screen.
             loader: purchasesLoader,
-            shouldRevalidate: ({ formAction, defaultShouldRevalidate }) =>
-              formAction !== '/smart-list' && defaultShouldRevalidate,
+            // A changed `?search` alone (Categorias keeps its filter in the URL) is not a reason either.
+            shouldRevalidate: ({
+              currentUrl,
+              nextUrl,
+              formMethod,
+              formAction,
+              defaultShouldRevalidate,
+            }) =>
+              formAction !== '/smart-list' &&
+              (Boolean(formMethod) || currentUrl.pathname === nextUrl.pathname) &&
+              defaultShouldRevalidate,
             children: [
               { index: true, loader: homeLoader, element: <Home /> },
               { path: 'purchases', element: <Purchases /> },
