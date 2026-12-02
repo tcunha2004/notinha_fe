@@ -1,15 +1,19 @@
-import { Search } from 'lucide-react';
-import { useLoaderData } from 'react-router';
-import type { purchasesLoader } from '../app/loaders';
+import { Search, X } from 'lucide-react';
+import { useState } from 'react';
+import { usePurchases } from '../app/loaders';
 import { HeaderActions } from '../components/domain/HeaderActions';
+import { PurchasesOffline } from '../components/domain/PurchasesOffline';
 import { PurchaseRow } from '../components/domain/PurchaseRow';
 import { Button } from '../components/ui/Button';
 import { SectionHeader } from '../components/ui/SectionHeader';
 import { formatCurrency, formatMonthYear } from '../lib/format';
-import { groupByMonth } from '../lib/purchase';
+import { filterPurchases, groupByMonth } from '../lib/purchase';
 
 export function Purchases() {
-  const groups = groupByMonth(useLoaderData<typeof purchasesLoader>());
+  const purchases = usePurchases();
+  const [query, setQuery] = useState('');
+  if (!purchases) return <PurchasesOffline title="Compras" />;
+  const groups = groupByMonth(filterPurchases(purchases, query));
 
   return (
     <main className="page-container pt-[max(12px,env(safe-area-inset-top))] animate-surgir">
@@ -19,21 +23,32 @@ export function Purchases() {
       <div className="flex flex-col gap-4 px-5 pt-7">
         <h1 className="texto-titulo-1">Compras</h1>
 
-        {/* Visual only for now: filtering arrives with the API. */}
-        {groups.length > 0 && (
+        {purchases.length > 0 && (
           <label className="flex h-12 items-center gap-2.5 rounded-full bg-superficie px-4 text-texto-secundario has-focus-visible:shadow-[inset_0_0_0_2px_var(--color-texto)]">
             <Search aria-hidden size={20} strokeWidth={2} />
             <span className="sr-only">Buscar</span>
             <input
               type="search"
               placeholder="Buscar loja ou item"
-              className="min-w-0 flex-1 bg-transparent texto-corpo text-texto outline-none placeholder:text-texto-secundario"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="min-w-0 flex-1 bg-transparent texto-corpo text-texto outline-none placeholder:text-texto-secundario [&::-webkit-search-cancel-button]:hidden"
             />
+            {query && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => setQuery('')}
+                className="pressable -mr-1.5 grid size-8 place-items-center rounded-full hover:text-texto"
+              >
+                <X aria-hidden size={18} />
+              </button>
+            )}
           </label>
         )}
       </div>
 
-      {groups.length === 0 && (
+      {purchases.length === 0 && (
         // Empty state: same pattern as Início and Produtos.
         <section className="flex flex-col items-start gap-2 px-5 pt-12">
           <h2 className="texto-titulo-2">Nenhuma compra ainda</h2>
@@ -44,6 +59,12 @@ export function Purchases() {
             Enviar nota
           </Button>
         </section>
+      )}
+
+      {purchases.length > 0 && groups.length === 0 && (
+        <p role="status" className="px-5 pt-8 texto-corpo text-texto-secundario">
+          Nenhuma compra com “{query.trim()}”.
+        </p>
       )}
 
       {groups.map((group, index) => (

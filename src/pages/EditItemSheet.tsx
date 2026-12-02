@@ -62,7 +62,9 @@ function ItemForm({ item, onClose }: { item?: PurchaseItem; onClose: () => void 
     backFrom.current = picking;
     setPicking(null);
   };
-  const [quantity, setQuantity] = useState(item ? formatQuantity(item.quantity, item.unit) : '1');
+  const [quantity, setQuantity] = useState(
+    item ? formatQuantity(item.quantity, item.unit, false) : '1',
+  );
   const [unit, setUnit] = useState(item?.unit ?? 'UN');
   const [unitPrice, setUnitPrice] = useState(item ? formatDecimal(item.unit_price) : '');
   const [discount, setDiscount] = useState(formatDecimal(item?.discount ?? 0));

@@ -1,5 +1,5 @@
 // Same values as the ItemCategory enum in
-// notinha_api/src/agent/extraction/nodes/extract/models.py, in the same order.
+// notinha_api/src/workflow/extraction/nodes/extract/models.py, in the same order.
 // Icons: Noto Emoji (Apache 2.0), in public/categories/.
 import type { ItemCategory } from '../types';
 

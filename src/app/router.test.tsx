@@ -1,11 +1,14 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { renderGoogleButton } from '../lib/gis';
 import { categoryRing, categoryTotals, groupByMonth } from '../lib/purchase';
-import { getMe, loginWithGoogle, logout } from '../services/auth';
+import { GENERATING, NOTHING_NOW } from '../lib/smartList';
+import { NetworkError } from '../services/api';
+import { getMe, getSavedUser, loginWithGoogle, logout } from '../services/auth';
 import { products, purchases } from '../mocks/purchases';
 import { smartList } from '../mocks/smartList';
 import {
@@ -25,11 +28,18 @@ import {
   listPurchases,
   saveItem,
   saveTotal,
-  uploadInvoice,
+  cancelUpload,
+  UploadError,
+  watchUpload,
 } from '../services/purchases';
 import { routes } from './router';
 
-vi.mock('../services/auth', () => ({ getMe: vi.fn(), loginWithGoogle: vi.fn(), logout: vi.fn() }));
+vi.mock('../services/auth', () => ({
+  getMe: vi.fn(),
+  getSavedUser: vi.fn(),
+  loginWithGoogle: vi.fn(),
+  logout: vi.fn(),
+}));
 vi.mock('../lib/gis', () => ({ renderGoogleButton: vi.fn() }));
 vi.mock('../services/smartList', () => ({
   getSmartList: vi.fn(),
@@ -47,7 +57,8 @@ vi.mock('../services/purchases', async (importOriginal) => ({
   saveTotal: vi.fn(),
   deleteItem: vi.fn(),
   deletePurchase: vi.fn(),
-  uploadInvoice: vi.fn(),
+  watchUpload: vi.fn(),
+  cancelUpload: vi.fn(),
 }));
 
 /** The login screen's headline. */
@@ -68,7 +79,9 @@ beforeEach(() => {
 function renderAt(path: string, state?: unknown) {
   const [pathname = '', search] = path.split('?');
   const entry = { pathname, search: search ? `?${search}` : '', state };
-  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />);
+  return render(
+    <RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />,
+  );
 }
 
 /** The decorative images on screen (alt=""): photos, logos, icons. */
@@ -199,6 +212,166 @@ describe('routes render without crashing', () => {
   });
 });
 
+describe('expired session with the app open', () => {
+  // The session guard doesn't re-run between tabs, so the screen's own request finds out first.
+  it('a 401 from a screen loader goes to login, not the error page', async () => {
+    vi.mocked(getMe).mockResolvedValueOnce(user).mockResolvedValue(null); // expired by the time of /login
+    vi.mocked(getPurchase).mockRejectedValue(new ApiError(401));
+    renderAt('/purchases/p1');
+    expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+    expect(screen.queryByText('Algo deu errado')).not.toBeInTheDocument();
+  });
+
+  it('a 401 from the Lista Inteligente goes to login', async () => {
+    vi.mocked(getMe).mockResolvedValueOnce(user).mockResolvedValue(null);
+    vi.mocked(getSmartList).mockRejectedValue(new ApiError(401));
+    renderAt('/smart-list');
+    expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+  });
+});
+
+describe('without network', () => {
+  beforeEach(() => {
+    vi.mocked(getMe).mockRejectedValue(new NetworkError());
+  });
+
+  it('opens the Lista Inteligente from its saved copy, as the last known user', async () => {
+    vi.mocked(getSavedUser).mockReturnValue(user);
+    vi.mocked(getSmartList).mockResolvedValue({ ...smartList, offline: true });
+    vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
+    renderAt('/smart-list');
+    expect(
+      await screen.findByRole('heading', { name: 'Mais barato no Assaí' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Última versão salva no aparelho')).toBeInTheDocument();
+  });
+
+  it('with no saved user says there is no connection, not "Algo deu errado"', async () => {
+    renderAt('/smart-list');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sem conexão' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Algo deu errado')).not.toBeInTheDocument();
+  });
+
+  it('a screen that needs the API says there is no connection', async () => {
+    vi.mocked(getSavedUser).mockReturnValue(user);
+    vi.mocked(getPurchase).mockRejectedValue(new NetworkError());
+    renderAt('/purchases/p1');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sem conexão' }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('purchases are loaded once for all tabs', () => {
+  // The sidebar and the tab bar are both in the DOM (CSS picks one): use the tab bar's, the last one.
+  const tab = (name: string) =>
+    within(
+      screen.getAllByRole('navigation', { name: 'Principal' }).at(-1) as HTMLElement,
+    ).getByRole('link', { name });
+
+  it('switching tabs reuses them instead of fetching again', async () => {
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    for (const [name, heading] of [
+      ['Compras', 'Compras'],
+      ['Produtos', 'Produtos'],
+      ['Lista', 'Lista Inteligente'],
+      ['Início', 'Início'],
+    ]) {
+      await userEvent.click(tab(name as string));
+      await screen.findByRole('heading', { level: 1, name: heading });
+    }
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaving Categorias (its filter lives in the URL) does not fetch them again', async () => {
+    renderAt('/categories?c=HORTIFRUTI');
+    await screen.findByRole('heading', { level: 1, name: 'Categorias' });
+    await userEvent.click(await screen.findByRole('link', { name: 'Voltar' }));
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Lista Inteligente tap does not fetch them', async () => {
+    renderAt('/smart-list');
+    await userEvent.click(await screen.findByRole('button', { name: 'Riscar Leite integral' }));
+    await waitFor(() => expect(setItemChecked).toHaveBeenCalled());
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+  });
+
+  it('are fetched again after an edit', async () => {
+    renderAt('/purchases/p1/review/items/p1-i8');
+    await userEvent.click(await screen.findByRole('button', { name: 'Remover item' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remover' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(listPurchases).toHaveBeenCalledTimes(2);
+  });
+
+  it('a deleted purchase leaves every tab', async () => {
+    vi.mocked(listPurchases)
+      .mockResolvedValueOnce(purchases)
+      .mockResolvedValue(purchases.filter((p) => p.id !== 'p2'));
+    renderAt('/purchases/p2/delete');
+    await userEvent.click(await screen.findByRole('button', { name: 'Excluir compra' }));
+    await screen.findByRole('heading', { level: 1, name: 'Compras' });
+    expect(screen.queryByText('Hortifruti Sol Nascente')).not.toBeInTheDocument();
+  });
+
+  it('are fresh after sending a receipt: the shell is rebuilt on the way back', async () => {
+    vi.mocked(watchUpload).mockResolvedValue('p1');
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    await userEvent.click(tab('Enviar nota'));
+    await userEvent.upload(
+      await screen.findByLabelText('Galeria'),
+      new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' }),
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    expect(listPurchases).toHaveBeenCalledTimes(2);
+  });
+
+  it('a 401 from them goes to login', async () => {
+    vi.mocked(getMe).mockResolvedValueOnce(user).mockResolvedValue(null);
+    vi.mocked(listPurchases).mockRejectedValue(new ApiError(401));
+    renderAt('/purchases');
+    expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['without network', new NetworkError()],
+    ['with the API down', new ApiError(503)],
+  ])('%s, the tabs say so and can try again', async (_, failure) => {
+    vi.mocked(listPurchases).mockRejectedValueOnce(failure);
+    renderAt('/purchases');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Compras' })).toBeInTheDocument();
+    expect(screen.getByText('Sem conexão com as compras')).toBeInTheDocument();
+    expect(screen.queryByText('Algo deu errado')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('Hortifruti Sol Nascente')).toBeInTheDocument();
+  });
+
+  it('an error that is not about the connection still shows the error page', async () => {
+    vi.mocked(listPurchases).mockRejectedValue(new ApiError(403));
+    renderAt('/purchases');
+    expect(await screen.findByText('Algo deu errado')).toBeInTheDocument();
+  });
+
+  it('Início keeps the Lista Inteligente card when the purchases are unavailable', async () => {
+    vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
+    renderAt('/');
+    expect(await screen.findByText('Sem conexão com as compras')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Lista Inteligente.*Assaí/ })).toBeInTheDocument();
+  });
+
+  it.each(['/categories', '/products'])('%s also says so', async (path) => {
+    vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
+    renderAt(path);
+    expect(await screen.findByText('Sem conexão com as compras')).toBeInTheDocument();
+  });
+});
+
 describe('authentication', () => {
   it.each(['/', '/scan', '/purchases/p2'])(
     'logged out: %s shows the login screen',
@@ -291,27 +464,347 @@ describe('authentication', () => {
   });
 });
 
+describe('Compras search', () => {
+  const search = () => screen.findByRole('searchbox', { name: 'Buscar' });
+  const rows = () => within(screen.getByRole('main')).getAllByRole('listitem');
+
+  it('filters the loaded purchases by store or item, ignoring accents', async () => {
+    renderAt('/purchases');
+    await search();
+    const all = rows().length;
+    await userEvent.type(await search(), 'pao');
+    expect(rows().length).toBeLessThan(all);
+    expect(screen.getAllByText(/Mercado Bom Dia/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Empório Central/)).not.toBeInTheDocument();
+    expect(listPurchases).toHaveBeenCalledTimes(1); // filtered in the browser
+  });
+
+  it('says so when nothing matches, and clearing the search brings everything back', async () => {
+    renderAt('/purchases');
+    await search();
+    const all = rows().length;
+    await userEvent.type(await search(), 'zzzz');
+    expect(screen.getByRole('status')).toHaveTextContent('Nenhuma compra com “zzzz”');
+    expect(within(screen.getByRole('main')).queryAllByRole('listitem')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar busca' }));
+    expect(rows()).toHaveLength(all);
+    expect(screen.getByRole('searchbox', { name: 'Buscar' })).toHaveValue('');
+  });
+});
+
+describe('reading a receipt again', () => {
+  const photo = new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' });
+  type Watch = Parameters<typeof watchUpload>[1];
+  const STORE = 'Hortifruti Sol Nascente'; // p2, the purchase that needs review
+
+  /** The detail of p2 opened from the list, so there is history behind it. */
+  function openDetail() {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/purchases', '/purchases/p2'],
+      initialIndex: 1,
+    });
+    render(<RouterProvider router={router} />);
+    return router;
+  }
+  const reread = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /Ler a nota de novo/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+  };
+  const pick = async () => userEvent.upload(await screen.findByLabelText('Galeria'), photo);
+  const reading = () =>
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
+      onJob('j1');
+      return new Promise(() => {});
+    });
+
+  it('Scan says which purchase is being read again, and that it will be replaced', async () => {
+    openDetail();
+    await reread();
+    expect(screen.getByText(new RegExp(`Relendo a nota de ${STORE}`))).toBeInTheDocument();
+    expect(screen.getByText(/será substituída/)).toBeInTheDocument();
+  });
+
+  it('a plain scan shows no re-read context', async () => {
+    renderAt('/scan');
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+    expect(screen.queryByText(/Relendo/)).not.toBeInTheDocument();
+  });
+
+  it('the photo is sent to replace that purchase', async () => {
+    reading();
+    openDetail();
+    await reread();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(watchUpload).toHaveBeenCalledExactlyOnceWith(
+      photo,
+      expect.objectContaining({ replacePurchaseId: 'p2' }),
+    );
+  });
+
+  it('a plain upload replaces nothing', async () => {
+    reading();
+    renderAt('/scan');
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(vi.mocked(watchUpload).mock.calls[0]?.[1].replacePurchaseId).toBeUndefined();
+  });
+
+  it('on success it opens the new purchase with fresh data, and Back skips the replaced one', async () => {
+    vi.mocked(watchUpload).mockResolvedValue('p1');
+    const router = openDetail();
+    await reread();
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    expect(router.state.location.pathname).toBe('/purchases/p1/review');
+    expect(listPurchases).toHaveBeenCalledTimes(2); // the list was loaded again after the scan
+    await act(() => router.navigate(-1));
+    // Neither the deleted purchase nor the camera: the screen from before the re-read.
+    expect(router.state.location.pathname).toBe('/purchases');
+  });
+
+  it('Cancelar goes back to the purchase being read again', async () => {
+    reading();
+    vi.mocked(cancelUpload).mockResolvedValue({ status: 'cancelled', step: 'extract' });
+    openDetail();
+    await reread();
+    await pick();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: STORE })).toBeInTheDocument();
+  });
+
+  it('a failed read says the purchase stayed, and a new photo still replaces it', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('unreadable'));
+    openDetail();
+    await reread();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Não deu pra ler a nota' });
+    expect(screen.getByRole('alert')).toHaveTextContent('A compra original continua como estava');
+    await userEvent.click(screen.getByRole('button', { name: 'Tirar outra foto' }));
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+    expect(screen.getByText(new RegExp(`Relendo a nota de ${STORE}`))).toBeInTheDocument();
+  });
+
+  it('a photo that is another saved receipt points to it, and the original stays', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('duplicate', 'p3'));
+    openDetail();
+    await reread();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Esta nota já foi salva' });
+    expect(screen.getByRole('alert')).toHaveTextContent('A compra original continua como estava');
+    expect(screen.getByRole('link', { name: 'Ver compra salva' })).toHaveAttribute(
+      'href',
+      '/purchases/p3',
+    );
+  });
+
+  it('Back after Cancelar does not start the replacing upload again', async () => {
+    reading();
+    vi.mocked(cancelUpload).mockResolvedValue({ status: 'cancelled', step: 'extract' });
+    const router = openDetail();
+    await reread();
+    await pick();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    await screen.findByRole('heading', { level: 1, name: STORE });
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/purchases');
+  });
+
+  it('Back after "Voltar para a compra" does not start the replacing upload again', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('unreadable'));
+    const router = openDetail();
+    await reread();
+    await pick();
+    await userEvent.click(await screen.findByRole('button', { name: 'Voltar para a compra' }));
+    await screen.findByRole('heading', { level: 1, name: STORE });
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/purchases');
+  });
+
+  it('closing the camera goes back to the purchase, replacing its history entry', async () => {
+    const router = openDetail();
+    await reread();
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    await screen.findByRole('heading', { level: 1, name: STORE });
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/purchases');
+  });
+
+  it('an error while following a job that may still run does not promise the original stays', async () => {
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
+      onJob('j1');
+      throw new ApiError(503);
+    });
+    openDetail();
+    await reread();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'A leitura está instável' });
+    expect(screen.getByRole('alert')).not.toHaveTextContent('compra original');
+  });
+
+  it('losing the photo (a refresh) keeps the re-read mode', async () => {
+    const reread = { id: 'p2', label: `${STORE} · Hoje, 10:15` };
+    renderAt('/scan/processing', { reread });
+    expect(await screen.findByText(new RegExp(`Relendo a nota de ${STORE}`))).toBeInTheDocument();
+  });
+
+  it('a plain failed upload does not talk about an original purchase', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('unreadable'));
+    renderAt('/scan/processing', { file: photo });
+    await screen.findByRole('heading', { level: 1, name: 'Não deu pra ler a nota' });
+    expect(screen.getByRole('alert')).not.toHaveTextContent('compra original');
+  });
+});
+
 describe('sending a receipt', () => {
+  it('has no flash button: a web page cannot control the camera flash', async () => {
+    renderAt('/scan');
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+    expect(screen.queryByRole('button', { name: /flash/i })).not.toBeInTheDocument();
+  });
+
   const photo = new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' });
   const processing = () => renderAt('/scan/processing', { file: photo });
+  type Watch = Parameters<typeof watchUpload>[1];
+  /** The photo is being read: the job exists and reports `steps`; nothing finishes. */
+  const reading = (...steps: string[]) =>
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob, onStep }: Watch) => {
+      onJob('j1');
+      steps.forEach(onStep);
+      return new Promise(() => {});
+    });
 
   it('picking a photo starts reading it', async () => {
-    vi.mocked(uploadInvoice).mockReturnValue(new Promise(() => {})); // still reading
+    reading();
     renderAt('/scan');
     await userEvent.upload(await screen.findByLabelText('Galeria'), photo);
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' }),
     ).toBeInTheDocument();
-    expect(uploadInvoice).toHaveBeenCalledExactlyOnceWith(photo, expect.any(AbortSignal));
+    expect(watchUpload).toHaveBeenCalledExactlyOnceWith(
+      photo,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 
-  it('Cancelar aborts the upload, so the API saves nothing', async () => {
-    vi.mocked(uploadInvoice).mockReturnValue(new Promise(() => {})); // still reading
+  const current = () =>
+    screen.getByRole('list', { name: 'Etapas' }).querySelector('[aria-current]');
+
+  it('the steps follow the real step of the job, and never claim the photo is saved early', async () => {
+    reading('extract');
     processing();
-    await userEvent.click(await screen.findByRole('link', { name: 'Cancelar' }));
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(current()).toHaveTextContent('Lendo a nota');
+    expect(screen.getByText('Etapa 2 de 3')).toBeInTheDocument();
+    expect(screen.queryByText(/Guardada com segurança/)).not.toBeInTheDocument();
+  });
+
+  it.each(['save', 'smart_list_check'])('once the job reaches %s, it is saving', async (step) => {
+    reading('extract', 'lookup', 'interpret', step);
+    processing();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(current()).toHaveTextContent('Salvando a compra');
+    expect(screen.getByText('Etapa 3 de 3')).toBeInTheDocument();
+    expect(screen.queryByText(/Guardada com segurança/)).not.toBeInTheDocument();
+  });
+
+  it('the logo search (store_logo) still belongs to reading, not to saving', async () => {
+    reading('extract', 'store_logo');
+    processing();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(current()).toHaveTextContent('Lendo a nota');
+  });
+
+  it('Cancelar aborts the polling and cancels the job, then goes home', async () => {
+    reading('extract');
+    vi.mocked(cancelUpload).mockResolvedValue({ status: 'cancelled', step: 'extract' });
+    processing();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();
-    const [, signal] = vi.mocked(uploadInvoice).mock.calls[0] ?? [];
-    expect(signal?.aborted).toBe(true);
+    expect(cancelUpload).toHaveBeenCalledExactlyOnceWith('j1');
+    expect(vi.mocked(watchUpload).mock.calls[0]?.[1].signal.aborted).toBe(true);
+  });
+
+  it('Cancelar too late (the purchase was already saved) opens that purchase', async () => {
+    reading('save');
+    vi.mocked(cancelUpload).mockResolvedValue({
+      status: 'done',
+      step: 'smart_list_check',
+      purchase_id: 'p1',
+    });
+    processing();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Nota lida' })).toBeInTheDocument();
+    expect(getPurchase).toHaveBeenCalledWith('p1');
+  });
+
+  it('Cancelar still leaves when the API cannot be reached', async () => {
+    reading('extract');
+    vi.mocked(cancelUpload).mockRejectedValue(new NetworkError());
+    processing();
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();
+  });
+
+  it('leaving the screen any other way cancels the job too', async () => {
+    reading('extract');
+    const { unmount } = processing();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    unmount();
+    expect(cancelUpload).toHaveBeenCalledExactlyOnceWith('j1');
+  });
+
+  it('in StrictMode an aborted first attempt does not stop the second from being cancelled', async () => {
+    let jobs = 0;
+    vi.mocked(watchUpload).mockImplementation(
+      (_file, { signal, onJob }: Watch) =>
+        new Promise((_resolve, reject) => {
+          onJob(`j${++jobs}`);
+          signal.addEventListener('abort', () => reject(signal.reason));
+        }),
+    );
+    const entry = { pathname: '/scan/processing', search: '', state: { file: photo } };
+    const { unmount } = render(
+      <StrictMode>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />
+      </StrictMode>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    unmount();
+    expect(cancelUpload).toHaveBeenCalledWith('j2');
+  });
+
+  it('a timeout cancels the job, so it cannot save behind the error screen', async () => {
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
+      onJob('j1');
+      throw new UploadError('timeout');
+    });
+    vi.mocked(cancelUpload).mockResolvedValue({ status: 'cancelled', step: 'extract' });
+    processing();
+    await screen.findByRole('heading', { level: 1, name: 'A leitura está demorando demais' });
+    expect(cancelUpload).toHaveBeenCalledExactlyOnceWith('j1');
+  });
+
+  it('a timeout that finds the purchase already saved opens it', async () => {
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
+      onJob('j1');
+      throw new UploadError('timeout');
+    });
+    vi.mocked(cancelUpload).mockResolvedValue({ status: 'done', step: 'save', purchase_id: 'p1' });
+    processing();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Nota lida' })).toBeInTheDocument();
+  });
+
+  it('a finished upload is not cancelled when the screen goes away', async () => {
+    vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
+      onJob('j1');
+      return 'p1';
+    });
+    const { unmount } = processing();
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    unmount();
+    expect(cancelUpload).not.toHaveBeenCalled();
   });
 
   it('a photo over 10 MB is refused before uploading', async () => {
@@ -320,7 +813,7 @@ describe('sending a receipt', () => {
     renderAt('/scan');
     await userEvent.upload(await screen.findByLabelText('Galeria'), big);
     expect(await screen.findByRole('alert')).toHaveTextContent('A foto passa de 10 MB');
-    expect(uploadInvoice).not.toHaveBeenCalled();
+    expect(watchUpload).not.toHaveBeenCalled();
   });
 
   it('opening the processing screen without a photo goes back to the camera', async () => {
@@ -333,7 +826,7 @@ describe('sending a receipt', () => {
   const success = { level: 1, name: 'Nota lida' } as const;
 
   it('ok opens the read purchase with the sum check', async () => {
-    vi.mocked(uploadInvoice).mockResolvedValue({ id: 'p1', status: 'ok' });
+    vi.mocked(watchUpload).mockResolvedValue('p1');
     processing();
     await screen.findByRole('heading', success);
     expect(getPurchase).toHaveBeenCalledWith('p1');
@@ -341,15 +834,15 @@ describe('sending a receipt', () => {
     expect(screen.getByText('Mercado Bom Dia')).toBeInTheDocument();
   });
 
-  it('needs_review opens the read purchase with the warning', async () => {
-    vi.mocked(uploadInvoice).mockResolvedValue({ id: 'p2', status: 'needs_review' });
+  it('a purchase that needs review opens with the warning', async () => {
+    vi.mocked(watchUpload).mockResolvedValue('p2');
     processing();
     await screen.findByRole('heading', success);
     expect(screen.getByRole('status')).toHaveTextContent('não confere');
   });
 
   it('unreadable photo explains it and offers a new photo', async () => {
-    vi.mocked(uploadInvoice).mockRejectedValue(new ApiError(422));
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('unreadable'));
     processing();
     const heading = await screen.findByRole('heading', {
       level: 1,
@@ -364,7 +857,7 @@ describe('sending a receipt', () => {
   });
 
   it('an already saved receipt points to the existing purchase', async () => {
-    vi.mocked(uploadInvoice).mockRejectedValue(new ApiError(409, 'p2'));
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('duplicate', 'p2'));
     processing();
     const heading = await screen.findByRole('heading', {
       level: 1,
@@ -378,19 +871,36 @@ describe('sending a receipt', () => {
     ).toBeInTheDocument();
   });
 
-  it('a network failure resends the same photo', async () => {
-    vi.mocked(uploadInvoice)
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce({ id: 'p2', status: 'ok' });
+  // Each failure has its own message; only a real network error blames the connection.
+  it.each([
+    [new UploadError('invalid'), 'Essa nota não é de mercado', 'Enviar outra nota'],
+    [new UploadError('unavailable'), 'A leitura está instável', 'Tentar de novo'],
+    [new ApiError(503), 'A leitura está instável', 'Tentar de novo'],
+    [new UploadError('unexpected'), 'Algo deu errado do nosso lado', 'Tentar de novo'],
+    [new ApiError(500), 'Algo deu errado do nosso lado', 'Tentar de novo'],
+    [new UploadError('lost'), 'Perdemos o andamento do envio', 'Tentar de novo'],
+    [new UploadError('timeout'), 'A leitura está demorando demais', 'Tentar de novo'],
+    [new ApiError(413), 'A foto é grande demais', 'Tirar outra foto'],
+  ])('%o shows its own message', async (error, title, action) => {
+    vi.mocked(watchUpload).mockRejectedValue(error);
+    processing();
+    await screen.findByRole('heading', { level: 1, name: title });
+    expect(screen.getByRole('button', { name: action })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/conexão/);
+  });
+
+  it('only a network failure says to check the connection, and resends the same photo', async () => {
+    vi.mocked(watchUpload).mockRejectedValueOnce(new NetworkError()).mockResolvedValueOnce('p2');
     processing();
     await screen.findByRole('heading', { level: 1, name: 'Não deu pra enviar agora' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Confira sua conexão');
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     expect(await screen.findByRole('heading', success)).toBeInTheDocument();
-    expect(uploadInvoice).toHaveBeenNthCalledWith(2, photo, expect.any(AbortSignal));
+    expect(watchUpload).toHaveBeenNthCalledWith(2, photo, expect.anything());
   });
 
   it('an expired session goes to login', async () => {
-    vi.mocked(uploadInvoice).mockRejectedValue(new ApiError(401));
+    vi.mocked(watchUpload).mockRejectedValue(new ApiError(401));
     processing();
     vi.mocked(getMe).mockResolvedValue(null);
     expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
@@ -519,6 +1029,26 @@ describe('correcting items', () => {
       discount: 0,
     });
     expect(getPurchase).toHaveBeenCalledTimes(2); // reloaded: totals and status refresh
+  });
+
+  it('saving untouched keeps a quantity of 1000 (not 1, as "1.000" would read back)', async () => {
+    const [p1] = purchases as [Purchase];
+    const big = {
+      ...p1,
+      items: p1.items.map((i) => (i.id === 'p1-i8' ? { ...i, quantity: 1000, unit: 'UN' } : i)),
+    };
+    vi.mocked(getPurchase).mockResolvedValue(big);
+    vi.mocked(saveItem).mockResolvedValue(big);
+    renderAt('/purchases/p1/review/items/p1-i8');
+    const sheet = await screen.findByRole('dialog', { name: 'Editar item' });
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Salvar item' }));
+    await waitFor(() =>
+      expect(saveItem).toHaveBeenCalledWith(
+        'p1',
+        'p1-i8',
+        expect.objectContaining({ quantity: 1000 }),
+      ),
+    );
   });
 
   it('the edit sheet changes the category and keeps it when only the quantity changes', async () => {
@@ -812,7 +1342,65 @@ describe('Lista Inteligente', () => {
   it('says there is nothing for now when the data is enough but nothing is due', async () => {
     vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [], progress: 3 });
     renderAt('/smart-list');
-    expect(await screen.findByText('Sua lista está sendo gerada, aguarde')).toBeInTheDocument();
+    expect(await screen.findByText(NOTHING_NOW)).toBeInTheDocument();
+    expect(screen.queryByText(GENERATING)).not.toBeInTheDocument();
+  });
+
+  it('says the list is being generated only while a refresh is running', async () => {
+    vi.mocked(getSmartList).mockResolvedValue({
+      ...smartList,
+      items: [],
+      progress: 3,
+      refreshing: true,
+    });
+    renderAt('/smart-list');
+    expect(await screen.findByText(GENERATING)).toBeInTheDocument();
+  });
+
+  it('keeps asking while the list is being generated, and shows it when it is ready', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      vi.mocked(getSmartList)
+        .mockResolvedValueOnce({ ...smartList, items: [], refreshing: true })
+        .mockResolvedValue({ ...smartList, items: [], refreshing: false });
+      renderAt('/');
+      expect(await screen.findByRole('link', { name: new RegExp(GENERATING) })).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(
+        await screen.findByRole('link', { name: new RegExp(NOTHING_NOW) }),
+      ).toBeInTheDocument();
+      const calls = vi.mocked(getSmartList).mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(getSmartList).toHaveBeenCalledTimes(calls); // done: it stops asking
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('while it waits, only the list is asked again: not the purchases nor the session', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [], refreshing: true });
+      renderAt('/');
+      expect(await screen.findByRole('link', { name: new RegExp(GENERATING) })).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(12_500));
+      expect(vi.mocked(getSmartList).mock.calls.length).toBeGreaterThanOrEqual(4);
+      expect(listPurchases).toHaveBeenCalledTimes(1);
+      expect(getMe).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never claims to be generating from a copy saved on the device', async () => {
+    vi.mocked(getSmartList).mockResolvedValue({
+      ...smartList,
+      items: [],
+      refreshing: true,
+      offline: true,
+    });
+    renderAt('/smart-list');
+    expect(await screen.findByText(NOTHING_NOW)).toBeInTheDocument();
   });
 
   it.each(['/', '/smart-list'])('has a tab on %s', async (path) => {
@@ -876,13 +1464,14 @@ describe('Home smart list card', () => {
     });
     renderAt('/');
     expect(await screen.findByText('1 de 3 notas · envie mais 2 para começar')).toBeInTheDocument();
+    expect(screen.getByText(/São necessárias pelo menos 3 notas/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Falta a nota de sábado' })).toBeInTheDocument();
   });
 
   it('says there is nothing for now', async () => {
     vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [] });
     renderAt('/');
-    const card = await screen.findByRole('link', { name: /Sua lista está sendo gerada, aguarde/ });
+    const card = await screen.findByRole('link', { name: new RegExp(NOTHING_NOW) });
     expect(card).toHaveAttribute('href', '/smart-list');
   });
 });

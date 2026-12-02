@@ -135,6 +135,15 @@ export interface SmartList {
   warning: { count: number; since: string } | null;
   /** Purchases (distinct days) of the most bought item, 0–3. Below 3 the list can't start yet. */
   progress: number;
+  /** A list is being generated right now (after a receipt): an empty list is not final yet. */
+  refreshing?: boolean;
   /** Set when this is the copy saved on the device (no network). */
   offline?: boolean;
+}
+
+/** "Ler a nota de novo": the purchase a scan will replace, carried from the detail through Scan and
+ *  Processing (`label` is what the screens show: store and date). */
+export interface Reread {
+  id: string;
+  label: string;
 }

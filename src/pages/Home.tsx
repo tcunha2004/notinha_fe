@@ -1,9 +1,10 @@
 import { Link, useLoaderData } from 'react-router';
-import type { homeLoader } from '../app/loaders';
+import { usePurchases, type homeLoader } from '../app/loaders';
 import { CategoryCard } from '../components/domain/CategoryCard';
 import { HeaderActions } from '../components/domain/HeaderActions';
 import { Logo } from '../components/domain/Logo';
 import { MonthChange } from '../components/domain/MonthChange';
+import { PurchasesOffline } from '../components/domain/PurchasesOffline';
 import { PurchaseRow } from '../components/domain/PurchaseRow';
 import {
   SmartListCard,
@@ -15,11 +16,30 @@ import { Button } from '../components/ui/Button';
 import { SectionHeader } from '../components/ui/SectionHeader';
 import { formatMonth } from '../lib/format';
 import { groupByMonth } from '../lib/purchase';
+import { useRefreshWhenListReady } from '../lib/useRefreshWhenListReady';
 
 const RECENT_COUNT = 4;
 
 export function Home() {
-  const { purchases, smartList } = useLoaderData<typeof homeLoader>();
+  const smartList = useLoaderData<typeof homeLoader>();
+  const purchases = usePurchases();
+  useRefreshWhenListReady(Boolean(smartList?.refreshing && !smartList.offline));
+  const smartListCard =
+    smartList &&
+    (smartList.items.length === 0 && smartList.progress < 3 ? (
+      <SmartListEmpty progress={smartList.progress} />
+    ) : (
+      <SmartListCard list={smartList} />
+    ));
+  if (!purchases) {
+    return (
+      <PurchasesOffline title="Início">
+        {smartListCard && (
+          <div className="grid gap-4 sm:grid-cols-2 sm:[--proporcao:4/5]">{smartListCard}</div>
+        )}
+      </PurchasesOffline>
+    );
+  }
   // Summary covers the latest month with data (purchases come newest first).
   const months = groupByMonth(purchases);
   const [month] = months;
@@ -59,12 +79,7 @@ export function Home() {
             {smartList?.warning && <SmartListWarning warning={smartList.warning} />}
             {/* Phone: stacked squares. Wider: side by side, a little taller than wide. */}
             <div className="grid gap-4 sm:grid-cols-2 sm:[--proporcao:4/5]">
-              {smartList &&
-                (smartList.items.length === 0 && smartList.progress < 3 ? (
-                  <SmartListEmpty progress={smartList.progress} />
-                ) : (
-                  <SmartListCard list={smartList} />
-                ))}
+              {smartListCard}
               <CategoryCard month={month} />
             </div>
           </div>

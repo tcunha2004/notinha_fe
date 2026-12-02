@@ -15,7 +15,9 @@ export function groupByCategory(items: SmartListItem[]) {
 export function daysAgo(lastBought: string, today = new Date()) {
   const [year = 0, month = 1, day = 1] = lastBought.split('-').map(Number);
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const days = Math.round((start.getTime() - new Date(year, month - 1, day).getTime()) / 86_400_000);
+  const days = Math.round(
+    (start.getTime() - new Date(year, month - 1, day).getTime()) / 86_400_000,
+  );
   if (days <= 0) return 'hoje';
   return days === 1 ? 'ontem' : `há ${days} dias`;
 }
@@ -46,3 +48,11 @@ export function bestStore(list: SmartList): SmartListStore | null {
 
 export const countText = (list: SmartList, checked: number) =>
   itemCount(list.items.length) + (checked ? ` · ${checked} no carrinho` : '');
+
+export const GENERATING = 'Sua lista está sendo gerada, aguarde';
+export const NOTHING_NOW = 'Nada por agora · a gente avisa quando algo estiver acabando';
+
+/** What an empty list says: "being generated" only while the API is really refreshing it (after a receipt).
+ *  A copy saved on the device can't know that, so it never says it. */
+export const emptyText = (list: SmartList) =>
+  list.refreshing && !list.offline ? GENERATING : NOTHING_NOW;

@@ -2,7 +2,14 @@ import { useId } from 'react';
 import { useFetcher } from 'react-router';
 import { categoryPhotoUrl } from '../../lib/categories';
 import { formatCurrency } from '../../lib/format';
-import { bestStore, daysAgo, itemCount, warningText, warningTitle } from '../../lib/smartList';
+import {
+  bestStore,
+  daysAgo,
+  emptyText,
+  itemCount,
+  warningText,
+  warningTitle,
+} from '../../lib/smartList';
 import type { SmartList } from '../../types';
 import { BlurCard, BlurCardStore } from '../ui/BlurCard';
 import { Button } from '../ui/Button';
@@ -43,8 +50,8 @@ export function SmartListEmpty({ progress }: { progress: number }) {
   return (
     <section className="flex flex-col gap-3 rounded-lg border-[1.5px] border-dashed border-linha p-4">
       <p className="texto-legenda text-pretty text-texto-secundario">
-        O Notinha aprende o ritmo das suas compras e te avisa o que está acabando. É necessário pelo
-        menos 3 notas com os mesmos produtos.
+        O Notinha aprende o ritmo das suas compras e te avisa o que está acabando. São necessárias
+        pelo menos 3 notas com os mesmos produtos.
       </p>
       <ProgressBar
         value={progress}
@@ -58,8 +65,6 @@ export function SmartListEmpty({ progress }: { progress: number }) {
     </section>
   );
 }
-
-export const NOTHING_NOW = 'Sua lista está sendo gerada, aguarde';
 
 const PREVIEW = 3;
 const andList = new Intl.ListFormat('pt-BR', { type: 'conjunction' });
@@ -85,7 +90,7 @@ export function SmartListCard({ list, className }: { list: SmartList; className?
         left.length === 0
           ? list.items.length
             ? 'Tudo no carrinho'
-            : NOTHING_NOW
+            : emptyText(list)
           : andList.format([
               ...shown.map((i) => i.name),
               ...(more > 0 ? [`mais ${itemCount(more)}`] : []),

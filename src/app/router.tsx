@@ -67,11 +67,27 @@ export const routes: RouteObject[] = [
           defaultShouldRevalidate,
         children: [
           {
+            id: 'shell',
             element: <AppShell />,
+            // All the tabs read the purchases from here: a tab change doesn't fetch them again.
+            // Mutations (any action) and leaving the shell (scan -> review) do refresh them. The list's
+            // taps never touch purchases, and offline they would wipe what is on screen.
+            loader: purchasesLoader,
+            // A changed `?search` alone (Categorias keeps its filter in the URL) is not a reason either.
+            shouldRevalidate: ({
+              currentUrl,
+              nextUrl,
+              formMethod,
+              formAction,
+              defaultShouldRevalidate,
+            }) =>
+              formAction !== '/smart-list' &&
+              (Boolean(formMethod) || currentUrl.pathname === nextUrl.pathname) &&
+              defaultShouldRevalidate,
             children: [
               { index: true, loader: homeLoader, element: <Home /> },
-              { path: 'purchases', loader: purchasesLoader, element: <Purchases /> },
-              { path: 'categories', loader: purchasesLoader, element: <Categories /> },
+              { path: 'purchases', element: <Purchases /> },
+              { path: 'categories', element: <Categories /> },
               {
                 path: 'smart-list',
                 id: 'smart-list',
@@ -81,8 +97,6 @@ export const routes: RouteObject[] = [
               },
               {
                 path: 'products',
-                id: 'products',
-                loader: purchasesLoader,
                 element: <Products />,
                 children: [{ path: ':productKey', element: <ProductSheet /> }],
               },
