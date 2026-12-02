@@ -161,7 +161,7 @@ export function Scan() {
           <div className="mx-auto mt-3 max-w-sm px-5 text-center">
             <p className="flex items-center justify-center gap-2 text-sm leading-[18px] font-medium">
               <RefreshCw aria-hidden size={16} className="shrink-0 text-marca" />
-              <span className="min-w-0 truncate">Reenviando a nota de {reread.label}</span>
+              <span className="min-w-0 truncate">Reenviando a nota</span>
             </p>
             <p className="mt-1 texto-legenda text-cinza-400">
               A compra atual será substituída se a nova leitura der certo, inclusive as correções

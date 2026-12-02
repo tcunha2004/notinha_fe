@@ -30,7 +30,7 @@ export function ReceiptActions({
   };
 
   return (
-    <div className={cn('flex flex-wrap gap-2', className)}>
+    <div className={cn('flex justify-center flex-wrap gap-2', className)}>
       <Button variant={variant} size="medio" href={photoUrl(purchase.id)}>
         <Image aria-hidden size={18} />
         Ver foto da nota
