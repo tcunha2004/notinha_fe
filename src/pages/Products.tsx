@@ -1,11 +1,12 @@
 import { Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link, Outlet, useLoaderData } from 'react-router';
-import type { purchasesLoader } from '../app/loaders';
+import { Link, Outlet } from 'react-router';
+import { usePurchases } from '../app/loaders';
 import { BrandMark } from '../components/domain/BrandMark';
 import { HeaderActions } from '../components/domain/HeaderActions';
 import { Price } from '../components/domain/Price';
 import { PriceTrend } from '../components/domain/PriceTrend';
+import { PurchasesOffline } from '../components/domain/PurchasesOffline';
 import { Button } from '../components/ui/Button';
 import { cn } from '../lib/cn';
 import {
@@ -18,9 +19,14 @@ import {
   variantSize,
   type ProductGroup,
 } from '../lib/purchase';
+import type { Purchase } from '../types';
 
 export function Products() {
-  const purchases = useLoaderData<typeof purchasesLoader>();
+  const purchases = usePurchases();
+  return purchases ? <ProductsGrid purchases={purchases} /> : <PurchasesOffline title="Produtos" />;
+}
+
+function ProductsGrid({ purchases }: { purchases: Purchase[] }) {
   // One card per generic product: "Café torrado" holds Pilão, unbranded and any other brand.
   const groups = useMemo(() => groupProducts(purchases), [purchases]);
   const [query, setQuery] = useState('');

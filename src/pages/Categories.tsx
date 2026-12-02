@@ -1,8 +1,9 @@
 import { ChevronLeft } from 'lucide-react';
-import { useLoaderData, useSearchParams } from 'react-router';
-import type { purchasesLoader } from '../app/loaders';
+import { useSearchParams } from 'react-router';
+import { usePurchases } from '../app/loaders';
 import { CategoryIcon } from '../components/domain/CategoryIcon';
 import { MonthChange } from '../components/domain/MonthChange';
+import { PurchasesOffline } from '../components/domain/PurchasesOffline';
 import { Amount } from '../components/ui/Amount';
 import { BlurCard } from '../components/ui/BlurCard';
 import { Button } from '../components/ui/Button';
@@ -31,11 +32,19 @@ import {
   type MonthTotal,
   type ProductEntry,
 } from '../lib/purchase';
-import type { ItemCategory } from '../types';
+import type { ItemCategory, Purchase } from '../types';
 
 /** One category at a time: its latest 6 months. The month is the latest one with purchases. */
 export function Categories() {
-  const purchases = useLoaderData<typeof purchasesLoader>();
+  const purchases = usePurchases();
+  return purchases ? (
+    <CategoriesScreen purchases={purchases} />
+  ) : (
+    <PurchasesOffline title="Categorias" />
+  );
+}
+
+function CategoriesScreen({ purchases }: { purchases: Purchase[] }) {
   const [params, setParams] = useSearchParams();
   const [latest] = groupByMonth(purchases);
 

@@ -257,6 +257,100 @@ describe('without network', () => {
   });
 });
 
+describe('purchases are loaded once for all tabs', () => {
+  // The sidebar and the tab bar are both in the DOM (CSS picks one): use the tab bar's, the last one.
+  const tab = (name: string) =>
+    within(
+      screen.getAllByRole('navigation', { name: 'Principal' }).at(-1) as HTMLElement,
+    ).getByRole('link', { name });
+
+  it('switching tabs reuses them instead of fetching again', async () => {
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    for (const [name, heading] of [
+      ['Compras', 'Compras'],
+      ['Produtos', 'Produtos'],
+      ['Lista', 'Lista Inteligente'],
+      ['Início', 'Início'],
+    ]) {
+      await userEvent.click(tab(name as string));
+      await screen.findByRole('heading', { level: 1, name: heading });
+    }
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Lista Inteligente tap does not fetch them', async () => {
+    renderAt('/smart-list');
+    await userEvent.click(await screen.findByRole('button', { name: 'Riscar Leite integral' }));
+    await waitFor(() => expect(setItemChecked).toHaveBeenCalled());
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+  });
+
+  it('are fetched again after an edit', async () => {
+    renderAt('/purchases/p1/review/items/p1-i8');
+    await userEvent.click(await screen.findByRole('button', { name: 'Remover item' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remover' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(listPurchases).toHaveBeenCalledTimes(2);
+  });
+
+  it('a deleted purchase leaves every tab', async () => {
+    vi.mocked(listPurchases)
+      .mockResolvedValueOnce(purchases)
+      .mockResolvedValue(purchases.filter((p) => p.id !== 'p2'));
+    renderAt('/purchases/p2/delete');
+    await userEvent.click(await screen.findByRole('button', { name: 'Excluir compra' }));
+    await screen.findByRole('heading', { level: 1, name: 'Compras' });
+    expect(screen.queryByText('Hortifruti Sol Nascente')).not.toBeInTheDocument();
+  });
+
+  it('are fresh after sending a receipt: the shell is rebuilt on the way back', async () => {
+    vi.mocked(uploadInvoice).mockResolvedValue({ id: 'p1', status: 'ok' });
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    await userEvent.click(tab('Enviar nota'));
+    await userEvent.upload(
+      await screen.findByLabelText('Galeria'),
+      new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' }),
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    expect(listPurchases).toHaveBeenCalledTimes(2);
+  });
+
+  it('a 401 from them goes to login', async () => {
+    vi.mocked(getMe).mockResolvedValueOnce(user).mockResolvedValue(null);
+    vi.mocked(listPurchases).mockRejectedValue(new ApiError(401));
+    renderAt('/purchases');
+    expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['without network', new NetworkError()],
+    ['with the API down', new ApiError(503)],
+  ])('%s, the tabs say so and can try again', async (_, failure) => {
+    vi.mocked(listPurchases).mockRejectedValueOnce(failure);
+    renderAt('/purchases');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Compras' })).toBeInTheDocument();
+    expect(screen.getByText('Sem conexão com as compras')).toBeInTheDocument();
+    expect(screen.queryByText('Algo deu errado')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('Hortifruti Sol Nascente')).toBeInTheDocument();
+  });
+
+  it('Início keeps the Lista Inteligente card when the purchases are unavailable', async () => {
+    vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
+    renderAt('/');
+    expect(await screen.findByText('Sem conexão com as compras')).toBeInTheDocument();
+    expect(screen.getByText('Mais barato no Assaí')).toBeInTheDocument();
+  });
+
+  it.each(['/categories', '/products'])('%s also says so', async (path) => {
+    vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
+    renderAt(path);
+    expect(await screen.findByText('Sem conexão com as compras')).toBeInTheDocument();
+  });
+});
+
 describe('authentication', () => {
   it.each(['/', '/scan', '/purchases/p2'])(
     'logged out: %s shows the login screen',

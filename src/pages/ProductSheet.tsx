@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
-import { useNavigate, useParams, useRouteLoaderData } from 'react-router';
-import type { purchasesLoader } from '../app/loaders';
+import { useNavigate, useParams } from 'react-router';
+import { usePurchases } from '../app/loaders';
 import { BrandMark } from '../components/domain/BrandMark';
 import { Price } from '../components/domain/Price';
 import { PriceTrend } from '../components/domain/PriceTrend';
@@ -25,7 +25,7 @@ import {
 
 /** `products/:productKey`: a generic product's price tag, its brands and each brand's history. */
 export function ProductSheet() {
-  const purchases = useRouteLoaderData<typeof purchasesLoader>('products');
+  const purchases = usePurchases();
   const { productKey } = useParams();
   const navigate = useNavigate();
   const onClose = () => navigate('..', { replace: true, preventScrollReset: true });

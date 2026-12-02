@@ -23,7 +23,7 @@ import {
   getSmartList,
   setItemChecked,
 } from '../services/smartList';
-import type { ItemInput, User } from '../types';
+import type { ItemInput, Purchase, User } from '../types';
 
 /** Guard for every private route: no session means the login screen.
  *  Without network the session can't be checked: go on as the last known user, so the app (and the
@@ -53,16 +53,26 @@ export async function logoutAction() {
   return redirect('/login');
 }
 
-export const purchasesLoader = () => listPurchases();
+/** Every purchase, loaded ONCE by the `shell` route for Início, Compras, Produtos and Categorias.
+ *  Resolves to `null` when they can't be read (no network, API down), so the screens say so and the
+ *  Lista Inteligente, which sits under the same route, keeps working from its saved copy.
+ *  A 401 still throws: the error page sends it to the login. */
+export async function purchasesLoader(): Promise<Purchase[] | null> {
+  try {
+    return await listPurchases();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+    return null;
+  }
+}
+
+/** The purchases from the `shell` route (`null` = unavailable, see `purchasesLoader`). */
+export function usePurchases() {
+  return useRouteLoaderData<typeof purchasesLoader>('shell') ?? null;
+}
 
 /** The home opens even when the list can't be read: it just goes without the card. */
-export async function homeLoader() {
-  const [purchases, smartList] = await Promise.all([
-    listPurchases(),
-    getSmartList().catch(() => null),
-  ]);
-  return { purchases, smartList };
-}
+export const homeLoader = () => getSmartList().catch(() => null);
 
 export async function purchaseLoader({ params }: LoaderFunctionArgs) {
   const purchase = await getPurchase(params.id ?? '');
