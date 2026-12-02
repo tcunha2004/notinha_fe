@@ -691,7 +691,9 @@ describe('reading a receipt again', () => {
   it('losing the photo (a refresh) keeps the re-read mode', async () => {
     const reread = { id: 'p2', label: `${STORE} · Hoje, 10:15` };
     renderAt('/scan/processing', { reread });
-    expect(await screen.findByText(new RegExp(`Reenviando a nota de ${STORE}`))).toBeInTheDocument();
+    expect(
+      await screen.findByText(new RegExp(`Reenviando a nota de ${STORE}`)),
+    ).toBeInTheDocument();
   });
 
   it('a plain failed upload does not talk about an original purchase', async () => {
