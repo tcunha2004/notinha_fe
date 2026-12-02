@@ -1,5 +1,5 @@
 import type { ItemInput, Product, Purchase, PurchaseStatus } from '../types';
-import { API_BASE, request } from './api';
+import { API_BASE, giveUp, request } from './api';
 
 /** The API answered with an error. `status` tells the screens what to show
  *  (401 = logged out, 409 on upload = already saved, see `purchaseId`;
@@ -21,7 +21,7 @@ async function json<T>(response: Response): Promise<T> {
 
 /** Newest first. */
 export async function listPurchases(): Promise<Purchase[]> {
-  return json(await request('/purchases'));
+  return json(await request('/purchases', { signal: giveUp() }));
 }
 
 /** undefined when it doesn't exist or belongs to someone else. */

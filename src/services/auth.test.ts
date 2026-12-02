@@ -29,6 +29,12 @@ describe('auth service', () => {
     await expect(getMe()).resolves.toBeNull();
   });
 
+  it('getMe gives up on a hanging connection instead of waiting forever', async () => {
+    respond(200, user);
+    await getMe();
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ signal: expect.any(AbortSignal) });
+  });
+
   it('getMe throws on server errors', async () => {
     respond(503);
     await expect(getMe()).rejects.toThrow();

@@ -10,9 +10,14 @@ export class NetworkError extends Error {
   }
 }
 
-/** fetch against our API, always sending the session cookie. A failed `fetch` is a TypeError;
- *  aborts and time limits (DOMException) pass through untouched. */
+/** A weak signal doesn't fail, it hangs: reads that open a screen give up after this (`signal: giveUp()`),
+ *  so the offline fallbacks get their turn. Not for long requests like the upload. */
+export const giveUp = () => AbortSignal.timeout(8000);
+
+/** fetch against our API, always sending the session cookie. A failed `fetch` is a TypeError and a
+ *  `giveUp` time limit a TimeoutError: both mean no usable network. Other aborts (Cancelar) pass through. */
 export const request = (path: string, init?: RequestInit) =>
   fetch(`${API_BASE}${path}`, { credentials: 'include', ...init }).catch((error: unknown) => {
-    throw error instanceof TypeError ? new NetworkError() : error;
+    const noNetwork = error instanceof TypeError || (error as Error)?.name === 'TimeoutError';
+    throw noNetwork ? new NetworkError() : error;
   });

@@ -1,5 +1,5 @@
 import type { User } from '../types';
-import { request } from './api';
+import { giveUp, request } from './api';
 
 /** The last user the API confirmed, so a reload without signal can still open the app. */
 const SAVED_USER = 'notinha:user';
@@ -23,7 +23,7 @@ export function getSavedUser(): User | null {
 }
 
 export async function getMe(): Promise<User | null> {
-  const response = await request('/auth/me');
+  const response = await request('/auth/me', { signal: giveUp() });
   if (response.status === 401) {
     saveUser(null); // expired or logged out: whoever opens the app next must not inherit this user
     return null;

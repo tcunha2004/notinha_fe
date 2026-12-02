@@ -19,6 +19,8 @@ describe('API base path', () => {
   it('tells a network failure from an HTTP error', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await expect(request('/purchases')).rejects.toBeInstanceOf(NetworkError);
+    fetchMock.mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'));
+    await expect(request('/purchases')).rejects.toBeInstanceOf(NetworkError); // a hanging weak signal
     const aborted = new DOMException('aborted', 'AbortError');
     fetchMock.mockRejectedValueOnce(aborted);
     await expect(request('/purchases')).rejects.toBe(aborted); // not offline: someone cancelled it

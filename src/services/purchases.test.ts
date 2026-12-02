@@ -1,11 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { uploadInvoice, ApiError } from './purchases';
+import { listPurchases, uploadInvoice, ApiError } from './purchases';
 
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 afterEach(() => fetchMock.mockReset());
 
 const photo = new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' });
+
+describe('listPurchases', () => {
+  it('gives up on a hanging connection, but the upload (a long request) has no limit', async () => {
+    fetchMock.mockResolvedValue(Response.json([]));
+    await listPurchases();
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ signal: expect.any(AbortSignal) });
+    await uploadInvoice(photo).catch(() => {});
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).signal).toBeUndefined();
+  });
+});
 
 describe('uploadInvoice', () => {
   it('posts the photo as multipart with cookies and returns id + status', async () => {
