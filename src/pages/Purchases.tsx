@@ -1,8 +1,8 @@
 import { Search, X } from 'lucide-react';
 import { useState } from 'react';
-import { useLoaderData } from 'react-router';
-import type { purchasesLoader } from '../app/loaders';
+import { usePurchases } from '../app/loaders';
 import { HeaderActions } from '../components/domain/HeaderActions';
+import { PurchasesOffline } from '../components/domain/PurchasesOffline';
 import { PurchaseRow } from '../components/domain/PurchaseRow';
 import { Button } from '../components/ui/Button';
 import { SectionHeader } from '../components/ui/SectionHeader';
@@ -10,8 +10,9 @@ import { formatCurrency, formatMonthYear } from '../lib/format';
 import { filterPurchases, groupByMonth } from '../lib/purchase';
 
 export function Purchases() {
-  const purchases = useLoaderData<typeof purchasesLoader>();
+  const purchases = usePurchases();
   const [query, setQuery] = useState('');
+  if (!purchases) return <PurchasesOffline title="Compras" />;
   const groups = groupByMonth(filterPurchases(purchases, query));
 
   return (

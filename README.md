@@ -76,6 +76,25 @@ Proxies cut slow requests (a few tens of seconds, depending on the host and plan
 one long request open while the AI reads it, and photos can be large, so also check the host's proxy
 request-size limit when choosing it.
 
+## Offline app shell (service worker)
+
+`src/sw/sw.ts` is built into `dist/sw.js` by the `serviceWorker` plugin in `vite.config.ts` and registered by
+`src/main.tsx` **only in production builds** (no dependency, nothing runs in `pnpm dev`). So the app opens without
+signal, e.g. to use the Lista Inteligente inside the market:
+
+- It keeps `index.html`, every built file (including the `vendor` chunk), the self-hosted fonts and the category
+  photos/icons. Page navigations are network first (4 s limit, for weak signal) with the `index.html` of the
+  same build as the fallback; those files are cache first. Nothing else is cached.
+- **It never touches `/api`** (`API_BASE`): the API is not cached or answered by the worker, not even when
+  `/api/...` is opened as a page. The rule is in `src/sw/routing.ts`; keep it in sync with `API_BASE`.
+- Each build has its own cache (`notinha-shell-<build>`). The new worker installs, takes over right away and
+  deletes the older caches, so a deploy never leaves anyone on old files.
+- Without network, the session check falls back to the last user the API confirmed (`notinha:user` in
+  localStorage, removed on a 401 or on logout). The API still decides on every request. The Lista Inteligente
+  renders from its saved copy; the other tabs say there is no connection.
+- Hosting: serve `/sw.js` from the site root as a file (static files must win over the SPA fallback), and don't
+  cache it for long (the default `no-cache`-style behavior of Vercel and Netlify is right).
+
 Stack: React 19, TypeScript (strict), Vite, React Router (data router), Tailwind CSS v4, lucide-react.
 
 ## Structure
@@ -112,8 +131,10 @@ src/
 - Every color, font size and radius is a token in `src/styles/index.css` (Tailwind's default palette is
   disabled on purpose). Dark mode = redefine the tokens.
 - Archivo is self-hosted (`public/fonts/`, latin subset, SIL OFL license included): no request leaves for Google.
-- The build splits `node_modules` into a `vendor` chunk (`vite.config.ts`). Routes are deliberately not lazy-loaded, so offline
-  support can precache everything.
+- The build splits `node_modules` into a `vendor` chunk (`vite.config.ts`). Routes are deliberately not lazy-loaded, so the
+  service worker can precache everything.
+- Purchases are loaded **once** by the `shell` route (`purchasesLoader` in `loaders.ts`) and read by Início, Compras,
+  Produtos and Categorias with `usePurchases()`: a tab change doesn't fetch them again, any action (edit, delete) does.
 - Breakpoints: < 768px phone layout (matches Figma), 768px+ centered 640px column, 1024px+ glass sidebar,
   two-column detail/review and a centered edit dialog.
 - TypeScript is pinned to 6.0: `typescript-eslint` doesn't support the TS 7 native compiler yet.

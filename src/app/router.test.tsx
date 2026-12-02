@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { renderGoogleButton } from '../lib/gis';
 import { categoryRing, categoryTotals, groupByMonth } from '../lib/purchase';
-import { getMe, loginWithGoogle, logout } from '../services/auth';
+import { NetworkError } from '../services/api';
+import { getMe, getSavedUser, loginWithGoogle, logout } from '../services/auth';
 import { products, purchases } from '../mocks/purchases';
 import { smartList } from '../mocks/smartList';
 import {
@@ -29,7 +30,12 @@ import {
 } from '../services/purchases';
 import { routes } from './router';
 
-vi.mock('../services/auth', () => ({ getMe: vi.fn(), loginWithGoogle: vi.fn(), logout: vi.fn() }));
+vi.mock('../services/auth', () => ({
+  getMe: vi.fn(),
+  getSavedUser: vi.fn(),
+  loginWithGoogle: vi.fn(),
+  logout: vi.fn(),
+}));
 vi.mock('../lib/gis', () => ({ renderGoogleButton: vi.fn() }));
 vi.mock('../services/smartList', () => ({
   getSmartList: vi.fn(),
@@ -196,6 +202,166 @@ describe('routes render without crashing', () => {
   it('unknown purchase shows not found', async () => {
     renderAt('/purchases/nope');
     expect(await screen.findByText('Página não encontrada')).toBeInTheDocument();
+  });
+});
+
+describe('expired session with the app open', () => {
+  // The session guard doesn't re-run between tabs, so the screen's own request finds out first.
+  it('a 401 from a screen loader goes to login, not the error page', async () => {
+    vi.mocked(getMe).mockResolvedValueOnce(user).mockResolvedValue(null); // expired by the time of /login
+    vi.mocked(getPurchase).mockRejectedValue(new ApiError(401));
+    renderAt('/purchases/p1');
+    expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+    expect(screen.queryByText('Algo deu errado')).not.toBeInTheDocument();
+  });
+
+  it('a 401 from the Lista Inteligente goes to login', async () => {
+    vi.mocked(getMe).mockResolvedValueOnce(user).mockResolvedValue(null);
+    vi.mocked(getSmartList).mockRejectedValue(new ApiError(401));
+    renderAt('/smart-list');
+    expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+  });
+});
+
+describe('without network', () => {
+  beforeEach(() => {
+    vi.mocked(getMe).mockRejectedValue(new NetworkError());
+  });
+
+  it('opens the Lista Inteligente from its saved copy, as the last known user', async () => {
+    vi.mocked(getSavedUser).mockReturnValue(user);
+    vi.mocked(getSmartList).mockResolvedValue({ ...smartList, offline: true });
+    vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
+    renderAt('/smart-list');
+    expect(
+      await screen.findByRole('heading', { name: 'Mais barato no Assaí' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Última versão salva no aparelho')).toBeInTheDocument();
+  });
+
+  it('with no saved user says there is no connection, not "Algo deu errado"', async () => {
+    renderAt('/smart-list');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sem conexão' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Algo deu errado')).not.toBeInTheDocument();
+  });
+
+  it('a screen that needs the API says there is no connection', async () => {
+    vi.mocked(getSavedUser).mockReturnValue(user);
+    vi.mocked(getPurchase).mockRejectedValue(new NetworkError());
+    renderAt('/purchases/p1');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sem conexão' }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('purchases are loaded once for all tabs', () => {
+  // The sidebar and the tab bar are both in the DOM (CSS picks one): use the tab bar's, the last one.
+  const tab = (name: string) =>
+    within(
+      screen.getAllByRole('navigation', { name: 'Principal' }).at(-1) as HTMLElement,
+    ).getByRole('link', { name });
+
+  it('switching tabs reuses them instead of fetching again', async () => {
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    for (const [name, heading] of [
+      ['Compras', 'Compras'],
+      ['Produtos', 'Produtos'],
+      ['Lista', 'Lista Inteligente'],
+      ['Início', 'Início'],
+    ]) {
+      await userEvent.click(tab(name as string));
+      await screen.findByRole('heading', { level: 1, name: heading });
+    }
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaving Categorias (its filter lives in the URL) does not fetch them again', async () => {
+    renderAt('/categories?c=HORTIFRUTI');
+    await screen.findByRole('heading', { level: 1, name: 'Categorias' });
+    await userEvent.click(await screen.findByRole('link', { name: 'Voltar' }));
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Lista Inteligente tap does not fetch them', async () => {
+    renderAt('/smart-list');
+    await userEvent.click(await screen.findByRole('button', { name: 'Riscar Leite integral' }));
+    await waitFor(() => expect(setItemChecked).toHaveBeenCalled());
+    expect(listPurchases).toHaveBeenCalledTimes(1);
+  });
+
+  it('are fetched again after an edit', async () => {
+    renderAt('/purchases/p1/review/items/p1-i8');
+    await userEvent.click(await screen.findByRole('button', { name: 'Remover item' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remover' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(listPurchases).toHaveBeenCalledTimes(2);
+  });
+
+  it('a deleted purchase leaves every tab', async () => {
+    vi.mocked(listPurchases)
+      .mockResolvedValueOnce(purchases)
+      .mockResolvedValue(purchases.filter((p) => p.id !== 'p2'));
+    renderAt('/purchases/p2/delete');
+    await userEvent.click(await screen.findByRole('button', { name: 'Excluir compra' }));
+    await screen.findByRole('heading', { level: 1, name: 'Compras' });
+    expect(screen.queryByText('Hortifruti Sol Nascente')).not.toBeInTheDocument();
+  });
+
+  it('are fresh after sending a receipt: the shell is rebuilt on the way back', async () => {
+    vi.mocked(uploadInvoice).mockResolvedValue({ id: 'p1', status: 'ok' });
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    await userEvent.click(tab('Enviar nota'));
+    await userEvent.upload(
+      await screen.findByLabelText('Galeria'),
+      new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' }),
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    expect(listPurchases).toHaveBeenCalledTimes(2);
+  });
+
+  it('a 401 from them goes to login', async () => {
+    vi.mocked(getMe).mockResolvedValueOnce(user).mockResolvedValue(null);
+    vi.mocked(listPurchases).mockRejectedValue(new ApiError(401));
+    renderAt('/purchases');
+    expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['without network', new NetworkError()],
+    ['with the API down', new ApiError(503)],
+  ])('%s, the tabs say so and can try again', async (_, failure) => {
+    vi.mocked(listPurchases).mockRejectedValueOnce(failure);
+    renderAt('/purchases');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Compras' })).toBeInTheDocument();
+    expect(screen.getByText('Sem conexão com as compras')).toBeInTheDocument();
+    expect(screen.queryByText('Algo deu errado')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('Hortifruti Sol Nascente')).toBeInTheDocument();
+  });
+
+  it('an error that is not about the connection still shows the error page', async () => {
+    vi.mocked(listPurchases).mockRejectedValue(new ApiError(403));
+    renderAt('/purchases');
+    expect(await screen.findByText('Algo deu errado')).toBeInTheDocument();
+  });
+
+  it('Início keeps the Lista Inteligente card when the purchases are unavailable', async () => {
+    vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
+    renderAt('/');
+    expect(await screen.findByText('Sem conexão com as compras')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Lista Inteligente.*Assaí/ })).toBeInTheDocument();
+  });
+
+  it.each(['/categories', '/products'])('%s also says so', async (path) => {
+    vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
+    renderAt(path);
+    expect(await screen.findByText('Sem conexão com as compras')).toBeInTheDocument();
   });
 });
 
