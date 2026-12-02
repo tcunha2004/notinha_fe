@@ -1,5 +1,16 @@
 @import 'tailwindcss';
 
+/* Archivo (SIL OFL, see public/fonts/OFL.txt), self-hosted: variable width 62-125 and weight 400-800.
+   Latin subset only: covers Portuguese. */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 400 800;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('/fonts/archivo-latin.woff2') format('woff2');
+}
+
 /* Notinha Design System 1.0 — tokens from the "Tokens (CSS)" board.
    Components use only the semantic colors; dark mode swaps their values below. */
 @theme {
