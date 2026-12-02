@@ -1,4 +1,4 @@
-import { Image, ScanLine, TriangleAlert, Upload, X, Zap } from 'lucide-react';
+import { Image, ScanLine, TriangleAlert, Upload, X } from 'lucide-react';
 import { useState, type DragEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { MockReceipt } from '../components/domain/MockReceipt';
@@ -109,7 +109,6 @@ function DropZone({ onPick }: { onPick: OnPick }) {
 
 export function Scan() {
   const navigate = useNavigate();
-  const [flash, setFlash] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const pick = (file: File) => {
@@ -127,16 +126,6 @@ export function Scan() {
           <TopBar
             leading={<IconButton to="/" icon={X} label="Fechar" tone="camera" />}
             title={<h1>Enviar nota</h1>}
-            trailing={
-              <IconButton
-                icon={Zap}
-                label={flash ? 'Desligar flash' : 'Ligar flash'}
-                tone="camera"
-                aria-pressed={flash}
-                onClick={() => setFlash(!flash)}
-                className={cn(flash && 'text-atencao-500')}
-              />
-            }
           />
         </header>
 

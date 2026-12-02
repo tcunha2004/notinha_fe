@@ -291,7 +291,41 @@ describe('authentication', () => {
   });
 });
 
+describe('Compras search', () => {
+  const search = () => screen.findByRole('searchbox', { name: 'Buscar' });
+  const rows = () => within(screen.getByRole('main')).getAllByRole('listitem');
+
+  it('filters the loaded purchases by store or item, ignoring accents', async () => {
+    renderAt('/purchases');
+    await search();
+    const all = rows().length;
+    await userEvent.type(await search(), 'pao');
+    expect(rows().length).toBeLessThan(all);
+    expect(screen.getAllByText(/Mercado Bom Dia/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Empório Central/)).not.toBeInTheDocument();
+    expect(listPurchases).toHaveBeenCalledTimes(1); // filtered in the browser
+  });
+
+  it('says so when nothing matches, and clearing the search brings everything back', async () => {
+    renderAt('/purchases');
+    await search();
+    const all = rows().length;
+    await userEvent.type(await search(), 'zzzz');
+    expect(screen.getByRole('status')).toHaveTextContent('Nenhuma compra com “zzzz”');
+    expect(within(screen.getByRole('main')).queryAllByRole('listitem')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar busca' }));
+    expect(rows()).toHaveLength(all);
+    expect(screen.getByRole('searchbox', { name: 'Buscar' })).toHaveValue('');
+  });
+});
+
 describe('sending a receipt', () => {
+  it('has no flash button: a web page cannot control the camera flash', async () => {
+    renderAt('/scan');
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+    expect(screen.queryByRole('button', { name: /flash/i })).not.toBeInTheDocument();
+  });
+
   const photo = new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' });
   const processing = () => renderAt('/scan/processing', { file: photo });
 
