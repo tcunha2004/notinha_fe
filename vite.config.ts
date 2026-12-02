@@ -1,7 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { build, loadEnv, type Plugin } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
 
@@ -13,20 +13,40 @@ const proxy = {
   '/api': { target, changeOrigin: true, rewrite: (path: string) => path.replace(/^\/api/, '') },
 };
 
-/** Builds src/sw/sw.ts into dist/sw.js once the app is built, knowing which files it produced: those
- *  (plus index.html and the fonts) are what the worker keeps for offline. The build time names the cache.
- *  The worker is production-only: nothing registers it in dev. */
+/** Files of a folder of `dist` (recursive) that the app ships and shows: [] when the folder isn't there. */
+function shipped(outDir: string, dir: string, extensions: string[]): string[] {
+  try {
+    return readdirSync(join(outDir, dir), { recursive: true, encoding: 'utf8' })
+      .filter((file) => extensions.some((extension) => file.endsWith(extension)))
+      .map((file) => `${dir}/${file}`);
+  } catch {
+    return [];
+  }
+}
+
+/** Builds src/sw/sw.ts into dist/sw.js once the app is built, knowing which files it produced: those, index.html,
+ *  the fonts and the category photos/icons (the Lista Inteligente shows them offline) are what the worker keeps.
+ *  The build time names the cache. The worker is production-only: nothing registers it in dev. */
 function serviceWorker(): Plugin {
+  let root = process.cwd();
   let outDir = 'dist';
   return {
     name: 'notinha-service-worker',
     apply: 'build',
-    configResolved: (config) => void (outDir = config.build.outDir),
+    configResolved(config) {
+      root = config.root;
+      outDir = resolve(root, config.build.outDir);
+    },
     async writeBundle(_, bundle) {
       const files = Object.keys(bundle).filter((file) => !file.endsWith('.map'));
-      const fonts = readdirSync(join(outDir, 'fonts')).filter((file) => file.endsWith('.woff2'));
-      const precache = ['index.html', ...files, ...fonts.map((font) => `fonts/${font}`)];
+      const precache = [
+        'index.html',
+        ...files,
+        ...shipped(outDir, 'fonts', ['.woff2']),
+        ...shipped(outDir, 'categories', ['.webp', '.svg']),
+      ];
       await build({
+        root,
         configFile: false,
         publicDir: false,
         logLevel: 'warn',

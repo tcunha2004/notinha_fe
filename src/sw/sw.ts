@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // The offline app shell. Built by the `serviceWorker` plugin in vite.config.ts into `dist/sw.js`
 // (production only). The routing decisions live in routing.ts, where they are unit-tested.
-import { cacheName, isStaleCache, routeFor } from './routing';
+import { cacheName, isStaleCache, routeFor, shouldStore } from './routing';
 
 declare const self: ServiceWorkerGlobalScope;
 /** Injected at build time: the files to keep for offline (index.html, built files, fonts) and the build id. */
@@ -38,13 +38,8 @@ self.addEventListener('activate', (event) => {
 
 async function openPage(request: Request) {
   try {
-    const response = await fetch(request, { signal: AbortSignal.timeout(NAVIGATION_TIMEOUT_MS) });
-    // Every app path serves the same index.html (SPA): keep the latest as the offline page.
-    if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
-      const copy = response.clone();
-      void caches.open(CACHE).then((cache) => cache.put(INDEX, copy));
-    }
-    return response;
+    // The cached index.html is the one this build precached: it always matches the cached files.
+    return await fetch(request, { signal: AbortSignal.timeout(NAVIGATION_TIMEOUT_MS) });
   } catch {
     return (await (await caches.open(CACHE)).match(INDEX)) ?? Response.error();
   }
@@ -54,7 +49,8 @@ async function cacheFirst(request: Request) {
   const cached = await (await caches.open(CACHE)).match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) {
+  const contentType = response.headers.get('content-type');
+  if (shouldStore({ ok: response.ok, redirected: response.redirected, contentType })) {
     const copy = response.clone();
     void caches.open(CACHE).then((cache) => cache.put(request, copy));
   }

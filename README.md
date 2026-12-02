@@ -82,9 +82,9 @@ request-size limit when choosing it.
 `src/main.tsx` **only in production builds** (no dependency, nothing runs in `pnpm dev`). So the app opens without
 signal, e.g. to use the Lista Inteligente inside the market:
 
-- It keeps `index.html`, every built file (including the `vendor` chunk) and the self-hosted fonts. Page
-  navigations are network first (4 s limit, for weak signal) with the cached `index.html` as the fallback; built
-  files, fonts and photos are cache first.
+- It keeps `index.html`, every built file (including the `vendor` chunk), the self-hosted fonts and the category
+  photos/icons. Page navigations are network first (4 s limit, for weak signal) with the `index.html` of the
+  same build as the fallback; those files are cache first. Nothing else is cached.
 - **It never touches `/api`** (`API_BASE`): the API is not cached or answered by the worker, not even when
   `/api/...` is opened as a page. The rule is in `src/sw/routing.ts`; keep it in sync with `API_BASE`.
 - Each build has its own cache (`notinha-shell-<build>`). The new worker installs, takes over right away and
