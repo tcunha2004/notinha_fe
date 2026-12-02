@@ -1357,6 +1357,21 @@ describe('Lista Inteligente', () => {
     }
   });
 
+  it('while it waits, only the list is asked again: not the purchases nor the session', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [], refreshing: true });
+      renderAt('/');
+      expect(await screen.findByRole('link', { name: new RegExp(GENERATING) })).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(12_500));
+      expect(vi.mocked(getSmartList).mock.calls.length).toBeGreaterThanOrEqual(4);
+      expect(listPurchases).toHaveBeenCalledTimes(1);
+      expect(getMe).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('never claims to be generating from a copy saved on the device', async () => {
     vi.mocked(getSmartList).mockResolvedValue({
       ...smartList,

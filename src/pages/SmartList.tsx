@@ -21,7 +21,7 @@ import {
   rhythmText,
   typicalText,
 } from '../lib/smartList';
-import { useRevalidateWhile } from '../lib/useRevalidateWhile';
+import { useRefreshWhenListReady } from '../lib/useRefreshWhenListReady';
 import type { SmartListItem, SmartListStore } from '../types';
 
 /** The loader's items with the taps still on their way: the screen changes at the touch. */
@@ -38,7 +38,7 @@ function useTappedItems(items: SmartListItem[]) {
 
 export function SmartList() {
   const list = useLoaderData<typeof smartListLoader>();
-  useRevalidateWhile(Boolean(list.refreshing && !list.offline));
+  useRefreshWhenListReady(Boolean(list.refreshing && !list.offline));
   const items = useTappedItems(list.items);
   const checked = items.filter((i) => i.checked);
 
