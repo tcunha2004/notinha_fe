@@ -1,5 +1,5 @@
 import type { ItemInput, Product, Purchase, PurchaseStatus } from '../types';
-import { request } from './api';
+import { API_BASE, request } from './api';
 
 /** The API answered with an error. `status` tells the screens what to show
  *  (401 = logged out, 409 on upload = already saved, see `purchaseId`;
@@ -74,8 +74,7 @@ export async function deletePurchase(purchaseId: string): Promise<void> {
 }
 
 /** Opens the receipt photo; the API redirects to a short-lived S3 link. */
-export const photoUrl = (purchaseId: string) =>
-  `${import.meta.env.VITE_API_URL}/purchases/${purchaseId}/photo`;
+export const photoUrl = (purchaseId: string) => `${API_BASE}/purchases/${purchaseId}/photo`;
 
 /** Sends the receipt photo; resolves once the agent has read and saved it. */
 /** `signal` aborts the upload (Cancelar): the API then stops reading and saves nothing. */

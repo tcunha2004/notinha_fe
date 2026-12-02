@@ -16,12 +16,64 @@ The API and Redis must be running for login to work: `docker compose up -d` in t
 ```bash
 pnpm install
 cp .env.example .env   # fill VITE_GOOGLE_CLIENT_ID (same client ID as the API's GOOGLE_CLIENT_ID)
-pnpm dev          # http://localhost:5173
+pnpm dev          # http://localhost:5173 (also forwards /api to the API, see below)
 pnpm lint         # ESLint
 pnpm typecheck    # tsc --noEmit (strict)
 pnpm test         # Vitest: route smoke tests + money/formatting checks
 pnpm build        # production build in dist/
 ```
+
+The API must run with `COOKIE_SECURE=false` locally (plain http); see the API's `.env.example`.
+
+## API access: same-origin `/api` proxy
+
+The browser never talks to the API's own address. Every call goes to **this app's origin under `/api`**
+(`API_BASE` in `src/services/api.ts`), and the host forwards `/api/*` to the API **without** the `/api`
+prefix (`/api/auth/me` becomes `/auth/me`). That makes the `session` cookie first-party, so
+`SameSite=Lax` works with the frontend and the API on different domains, and the API needs no CORS.
+The API's origin must stay out of the browser: don't put it in any frontend env var or URL.
+
+- **Dev and `pnpm preview`:** `vite.config.ts` does this for you. It forwards to
+  `http://localhost:8000`; set `API_PROXY_TARGET` in `.env` to use another API.
+- **Production:** the host must do the same. There is no host config in this repo yet, so paste one of
+  these in the repo root, replacing `https://API_HOST` with the API's real origin (no trailing slash).
+  Keep the SPA fallback after the `/api` rule.
+
+Vercel (`vercel.json`):
+
+```json
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://API_HOST/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
+```
+
+Netlify (`netlify.toml`):
+
+```toml
+[[redirects]]
+  from = "/api/*"
+  to = "https://API_HOST/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+```
+
+Netlify (`public/_redirects`, alternative to the TOML):
+
+```
+/api/*  https://API_HOST/:splat  200!
+/*      /index.html              200
+```
+
+Proxies cut slow requests (a few tens of seconds, depending on the host and plan). Sending a receipt holds
+one long request open while the AI reads it, so watch for that when choosing the host.
 
 Stack: React 19, TypeScript (strict), Vite, React Router (data router), Tailwind CSS v4, lucide-react.
 
