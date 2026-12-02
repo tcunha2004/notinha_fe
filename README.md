@@ -73,7 +73,8 @@ Netlify (`public/_redirects`, alternative to the TOML):
 ```
 
 Proxies cut slow requests (a few tens of seconds, depending on the host and plan). Sending a receipt holds
-one long request open while the AI reads it, so watch for that when choosing the host.
+one long request open while the AI reads it, and photos can be large, so also check the host's proxy
+request-size limit when choosing it.
 
 Stack: React 19, TypeScript (strict), Vite, React Router (data router), Tailwind CSS v4, lucide-react.
 

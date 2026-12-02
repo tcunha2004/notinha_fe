@@ -7,7 +7,9 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // (API routes have no /api). Cookies pass through, so the session cookie stays first-party.
 // Keep '/api' in sync with API_BASE (src/services/api.ts).
 const target = loadEnv('', process.cwd(), '').API_PROXY_TARGET || 'http://localhost:8000';
-const proxy = { '/api': { target, rewrite: (path: string) => path.replace(/^\/api/, '') } };
+const proxy = {
+  '/api': { target, changeOrigin: true, rewrite: (path: string) => path.replace(/^\/api/, '') },
+};
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
