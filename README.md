@@ -72,9 +72,16 @@ Netlify (`public/_redirects`, alternative to the TOML):
 /*      /index.html              200
 ```
 
-Proxies cut slow requests (a few tens of seconds, depending on the host and plan). Sending a receipt holds
-one long request open while the AI reads it, and photos can be large, so also check the host's proxy
-request-size limit when choosing it.
+Proxies cut slow requests (a few tens of seconds, depending on the host and plan), so no request here waits
+for the AI. Sending a receipt is a short `POST /invoice/upload_invoice` that answers 202 with a job id; the
+Processing screen then polls `GET /invoice/jobs/{id}` every 1.5 s (real steps, up to 5 minutes), and Cancelar
+calls `POST /invoice/jobs/{id}/cancel`. The API must run on a host that keeps working after it has answered (see
+the API README).
+
+The photo travels in that one `POST` (up to 10 MB, checked in `Scan`), so also check the host's proxy
+request-size limit when choosing it. The photo is **not** shrunk in the browser: the original is what is stored
+and shown later, and the hosts are not chosen yet. If the host refuses the size (413), the screen says the photo
+is too big and offers another one; lower the 10 MB limit or add a resize step if that happens in practice.
 
 ## Offline app shell (service worker)
 

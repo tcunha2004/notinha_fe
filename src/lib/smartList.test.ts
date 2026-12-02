@@ -5,7 +5,10 @@ import {
   bestStore,
   countText,
   daysAgo,
+  emptyText,
+  GENERATING,
   groupByCategory,
+  NOTHING_NOW,
   rhythmText,
   typicalText,
   warningText,
@@ -49,8 +52,28 @@ describe('smart list helpers', () => {
 
   it('picks the best store only when it covers something', () => {
     expect(bestStore(smartList)?.name).toBe('Assaí');
-    expect(bestStore({ ...smartList, stores: [{ ...(smartList.stores[0] as SmartListStore), covered: 0 }] })).toBeNull();
+    expect(
+      bestStore({
+        ...smartList,
+        stores: [{ ...(smartList.stores[0] as SmartListStore), covered: 0 }],
+      }),
+    ).toBeNull();
     expect(countText(smartList, 1)).toBe('4 itens · 1 no carrinho');
     expect(countText({ ...smartList, items: smartList.items.slice(0, 1) }, 0)).toBe('1 item');
+  });
+});
+
+describe('emptyText', () => {
+  it('says "being generated" only while a refresh is running', () => {
+    const empty = { ...smartList, items: [] };
+    expect(emptyText({ ...empty, refreshing: true })).toBe(GENERATING);
+    expect(emptyText(empty)).toBe(NOTHING_NOW);
+    expect(emptyText({ ...empty, refreshing: false })).toBe(NOTHING_NOW);
+  });
+
+  it('does not trust the flag of a copy saved on the device', () => {
+    expect(emptyText({ ...smartList, items: [], refreshing: true, offline: true })).toBe(
+      NOTHING_NOW,
+    );
   });
 });

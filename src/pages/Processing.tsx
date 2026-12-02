@@ -4,18 +4,24 @@ import { Navigate, useLocation, useNavigate } from 'react-router';
 import { StepList, type Step } from '../components/domain/StepList';
 import { Button } from '../components/ui/Button';
 import { ProgressBar } from '../components/ui/ProgressBar';
-import { uploadInvoice, ApiError } from '../services/purchases';
+import { NetworkError } from '../services/api';
+import { ApiError, cancelUpload, UploadError, watchUpload } from '../services/purchases';
 
 /** After this long, reassure the user it hasn't frozen (the agent may retry up to 3x). */
 const SLOW_MS = 10_000;
 
-/** 'unreadable' = the API said nothing on the photo is legible (422): a new photo is needed.
- *  'invalid' = it's not a supermarket/pharmacy receipt (422, reason 'invalid'): send another receipt.
- *  'failed' = network or server error: the photo is fine, so we offer to resend the same one.
- *  'duplicate' = this receipt was already saved (409): we point to the existing purchase. */
-type Phase = 'reading' | 'unreadable' | 'invalid' | 'failed' | 'duplicate';
+/** What went wrong, each with its own message (Voz board, "Vazio e erro"). Only `network` blames the connection.
+ *  'unreadable' = nothing on the photo is legible: a new photo is needed.
+ *  'invalid' = it's not a supermarket/pharmacy receipt.
+ *  'duplicate' = this receipt was already saved: we point to the existing purchase.
+ *  'unavailable' = the AI or search service is busy, slow or down (temporary).
+ *  'unexpected' = a bug or an error we don't know: not the user's connection.
+ *  'lost' = the API forgot the job (it restarted, or it expired). 'timeout' = it took too long.
+ *  'toobig' = the host refused the size of the photo.
+ *  'network' = the request never got an answer: the photo is fine, so we offer to resend the same one. */
+type Problem = keyof typeof problems;
+type Phase = 'reading' | Problem;
 
-/** Short title + one sentence + one action (Voz board, "Vazio e erro"). */
 const problems = {
   unreadable: {
     title: 'Não deu pra ler a nota',
@@ -29,11 +35,43 @@ const problems = {
     title: 'Esta nota já foi salva',
     text: 'Você já tem uma compra desta loja no mesmo dia e horário. Nada foi salvo de novo.',
   },
-  failed: {
+  unavailable: {
+    title: 'A leitura está instável',
+    text: 'O serviço que lê as notas está lento ou fora do ar agora. Tente de novo em instantes. Nada foi salvo.',
+  },
+  unexpected: {
+    title: 'Algo deu errado do nosso lado',
+    text: 'Foi um erro do nosso lado, não da sua internet. Tente de novo em instantes. Nada foi salvo.',
+  },
+  lost: {
+    title: 'Perdemos o andamento do envio',
+    text: 'O envio foi interrompido. Confira em Compras se a nota foi salva e, se não estiver, envie de novo.',
+  },
+  timeout: {
+    title: 'A leitura está demorando demais',
+    text: 'Passou do tempo esperado. Confira em Compras se a nota foi salva e, se não estiver, tente de novo.',
+  },
+  toobig: {
+    title: 'A foto é grande demais',
+    text: 'O envio recusou o tamanho da foto. Tire outra, ou escolha uma menor.',
+  },
+  network: {
     title: 'Não deu pra enviar agora',
     text: 'Confira sua conexão. Sua foto não foi perdida.',
   },
 };
+
+/** The problem to show for whatever `watchUpload` rejected with; undefined = the session ended. */
+function problemOf(error: unknown): Problem | undefined {
+  if (error instanceof UploadError) return error.reason;
+  if (error instanceof NetworkError) return 'network';
+  if (error instanceof ApiError) {
+    if (error.status === 401) return undefined;
+    if (error.status === 413) return 'toobig';
+    return error.status === 503 ? 'unavailable' : 'unexpected';
+  }
+  return 'unexpected';
+}
 
 const lineWidths = ['w-[70%]', 'w-[92%]', 'w-[56%]', null, 'w-[84%]', 'w-[60%]', 'w-[78%]'];
 
@@ -58,51 +96,95 @@ function ReceiptThumb() {
   );
 }
 
-function readingSteps(slow: boolean): Step[] {
+/** The API's pipeline nodes that store the purchase; the ones before them (reading, the store's
+ *  logo search) come first. */
+const SAVING_STEPS = ['save', 'smart_list_check'];
+
+/** The steps follow the job's real step: "Salvando a compra" only starts once the pipeline got there. */
+function readingSteps(step: string, slow: boolean): Step[] {
+  const saving = SAVING_STEPS.includes(step);
   return [
-    { title: 'Foto recebida', subtitle: 'Guardada com segurança', status: 'done' },
+    { title: 'Foto recebida', subtitle: 'Enviada para leitura', status: 'done' },
     {
-      title: 'Lendo os itens',
-      subtitle: slow ? 'Quase lá, conferindo os detalhes…' : 'Loja, data e cada item',
-      status: 'active',
+      title: 'Lendo a nota',
+      subtitle: saving
+        ? 'Loja, data e itens lidos'
+        : slow
+          ? 'Quase lá, conferindo os detalhes…'
+          : 'Loja, data e cada item',
+      status: saving ? 'done' : 'active',
     },
-    { title: 'Conferindo o total', subtitle: 'Soma dos itens × total da nota', status: 'pending' },
+    {
+      title: 'Salvando a compra',
+      subtitle: saving ? 'Guardando os dados e a foto' : 'Itens e foto da nota',
+      status: saving ? 'active' : 'pending',
+    },
   ];
+}
+
+/** Cancels the job; no answer (offline, API down) is not worth stopping the user over. */
+async function tryCancel(jobId: string) {
+  try {
+    return await cancelUpload(jobId);
+  } catch {
+    return undefined;
+  }
 }
 
 export function Processing() {
   const navigate = useNavigate();
   const file = (useLocation().state as { file?: File } | null)?.file;
   const [phase, setPhase] = useState<Phase>('reading');
+  const [step, setStep] = useState('queued');
   const [slow, setSlow] = useState(false);
   const [existingId, setExistingId] = useState<string>();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [attempt, setAttempt] = useState(0); // "Tentar de novo" bumps it to upload again
+  const controller = useRef<AbortController>(undefined);
+  const jobId = useRef<string>(undefined);
+  const settled = useRef(false); // the job ended (or was cancelled): nothing left to cancel
 
-  // One upload per attempt. Leaving the screen (Cancelar) aborts it: the API stops reading and
-  // saves nothing. StrictMode mounts twice in dev: the first upload is aborted, the second goes on.
+  // One upload per attempt: the API reads it as a job and we follow its steps. Leaving the screen any
+  // way other than finishing cancels the job, so the API saves nothing. StrictMode mounts twice in dev:
+  // the first attempt is cancelled, the second goes on.
   useEffect(() => {
     if (!file) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    uploadInvoice(file, signal).then(
-      ({ id }) => {
-        // Straight to "Nota lida": it shows what was read and whether it needs a review.
-        if (!signal.aborted) navigate(`/purchases/${id}/review`, { replace: true });
-      },
-      (error: unknown) => {
+    const abort = new AbortController();
+    const { signal } = abort;
+    controller.current = abort;
+    jobId.current = undefined;
+    settled.current = false;
+    watchUpload(file, { signal, onJob: (id) => (jobId.current = id), onStep: setStep }).then(
+      (purchaseId) => {
+        // An aborted attempt (StrictMode, Cancelar) must not touch the state of the current one.
         if (signal.aborted) return;
-        const code = error instanceof ApiError ? error.status : 0; // 0 = no connection
-        if (code === 401) navigate('/login', { replace: true });
-        else if (code === 409) {
-          setExistingId((error as ApiError).purchaseId);
-          setPhase('duplicate');
-        } else if (code === 422) {
-          setPhase((error as ApiError).reason === 'invalid' ? 'invalid' : 'unreadable');
-        } else setPhase('failed');
+        settled.current = true;
+        // Straight to "Nota lida": it shows what was read and whether it needs a review.
+        navigate(`/purchases/${purchaseId}/review`, { replace: true });
+      },
+      async (error: unknown) => {
+        if (signal.aborted) return;
+        settled.current = true;
+        const problem = problemOf(error);
+        if (!problem) return navigate('/login', { replace: true });
+        if (problem === 'duplicate') setExistingId((error as UploadError).purchaseId);
+        // We stop waiting, so the job must stop too; if it had just finished, the purchase stands.
+        if (problem === 'timeout' && jobId.current) {
+          const job = await tryCancel(jobId.current);
+          if (signal.aborted) return;
+          if (job?.status === 'done' && job.purchase_id) {
+            return navigate(`/purchases/${job.purchase_id}/review`, { replace: true });
+          }
+        }
+        setPhase(problem);
       },
     );
-    return () => controller.abort();
+    return () => {
+      abort.abort();
+      // ponytail: leaving before the API answered the POST has no job id to cancel; the receipt may
+      // still be saved (it then shows in Compras). Close that window with a client token if it bites.
+      if (jobId.current && !settled.current) void tryCancel(jobId.current);
+    };
   }, [file, attempt, navigate]);
 
   useEffect(() => {
@@ -119,14 +201,26 @@ export function Processing() {
 
   const retry = () => {
     setSlow(false);
+    setStep('queued');
     setPhase('reading');
     setAttempt((n) => n + 1);
   };
   const newPhoto = () => navigate('/scan', { replace: true });
+  // Cancelar: the API answers what became of the job. A purchase that was already saved stays saved,
+  // so we show it instead of pretending it was cancelled.
+  const cancel = async () => {
+    settled.current = true; // the cleanup must not cancel a second time
+    controller.current?.abort();
+    const job = jobId.current ? await tryCancel(jobId.current) : undefined;
+    if (job?.status === 'done' && job.purchase_id) {
+      navigate(`/purchases/${job.purchase_id}/review`, { replace: true });
+    } else navigate('/');
+  };
   const shell =
     'flex min-h-dvh flex-col pt-[max(24px,env(safe-area-inset-top))] pb-[max(34px,env(safe-area-inset-bottom))]';
 
   if (phase === 'reading') {
+    const saving = SAVING_STEPS.includes(step);
     // Key moment: the green fills the screen.
     return (
       <main className={`${shell} bg-marca text-sobre-marca animate-surgir`}>
@@ -134,19 +228,23 @@ export function Processing() {
           <div className="pt-6">
             <ReceiptThumb />
           </div>
-          <p className="mt-8 texto-rotulo text-sobre-marca-secundario">Etapa 2 de 3</p>
+          <p className="mt-8 texto-rotulo text-sobre-marca-secundario">
+            Etapa {saving ? 3 : 2} de 3
+          </p>
           <h1 className="mt-2 texto-display">Lendo sua nota…</h1>
           <p className="mt-2 max-w-[320px] text-[17px] leading-6 text-sobre-marca-secundario">
-            A IA está lendo a loja, a data e cada item.
+            {saving
+              ? 'Guardando a compra e a foto da nota.'
+              : 'A IA está lendo a loja, a data e cada item.'}
           </p>
           <div className="mt-8" aria-live="polite">
-            <StepList steps={readingSteps(slow)} />
+            <StepList steps={readingSteps(step, slow)} />
           </div>
           <div className="mt-6">
-            <ProgressBar value={2} max={3} label="Progresso da leitura" />
+            <ProgressBar value={saving ? 3 : 2} max={3} label="Progresso da leitura" />
           </div>
           <div className="mt-auto pt-8">
-            <Button variant="translucido" to="/">
+            <Button variant="translucido" onClick={() => void cancel()}>
               Cancelar
             </Button>
           </div>
@@ -170,7 +268,7 @@ export function Processing() {
         </div>
 
         <div className="flex flex-col gap-3">
-          {phase === 'unreadable' ? (
+          {phase === 'unreadable' || phase === 'toobig' ? (
             <Button onClick={newPhoto}>Tirar outra foto</Button>
           ) : phase === 'invalid' ? (
             <Button onClick={newPhoto}>Enviar outra nota</Button>
