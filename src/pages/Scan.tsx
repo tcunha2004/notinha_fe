@@ -110,14 +110,14 @@ function DropZone({ onPick }: { onPick: OnPick }) {
 
 export function Scan() {
   const navigate = useNavigate();
-  // "Ler a nota de novo": the photo replaces this purchase.
+  // "Reenviar nota": the photo replaces this purchase.
   const reread = (useLocation().state as { reread?: Reread } | null)?.reread;
   const [error, setError] = useState<string | null>(null);
 
   const pick = (file: File) => {
     const problem = checkImage(file);
     setError(problem);
-    // A re-read keeps replacing history entries (see PurchaseDetail): Back never reaches the old purchase.
+    // A re-read keeps replacing history entries (see ReceiptActions): Back never reaches the old purchase.
     if (!problem) navigate(PROCESSING, { state: { file, reread }, replace: Boolean(reread) });
   };
   const hint =

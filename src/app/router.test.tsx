@@ -596,6 +596,7 @@ describe('reading a receipt again', () => {
     });
     render(<RouterProvider router={router} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Reenviar nota' }));
+    const loadsBefore = vi.mocked(getPurchase).mock.calls.length;
     await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
     expect(screen.getByText(/Reenviando a nota de/)).toBeInTheDocument();
     await pick();
@@ -605,6 +606,8 @@ describe('reading a receipt again', () => {
       expect.objectContaining({ replacePurchaseId: 'p1' }),
     );
     expect(router.state.location.pathname).toBe('/purchases/p1/review');
+    // Same id, but the purchase was loaded again: "Nota lida" shows the new read, not a cached one.
+    expect(vi.mocked(getPurchase).mock.calls.length).toBeGreaterThan(loadsBefore);
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe('/');
   });

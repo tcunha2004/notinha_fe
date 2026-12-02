@@ -19,8 +19,8 @@ export function ReceiptActions({
 }) {
   const navigate = useNavigate();
 
-  // The new read replaces this purchase, so the camera takes its place in the history: Back must not
-  // land on a purchase that no longer exists.
+  // The new read replaces this purchase (keeping its id), so the camera takes its place in the history:
+  // Back must not land on the screen from before the resend, nor on the camera.
   const resend = () => {
     const reread: Reread = {
       id: purchase.id,
