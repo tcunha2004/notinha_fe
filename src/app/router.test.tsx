@@ -579,6 +579,36 @@ describe('reading a receipt again', () => {
     expect(screen.queryByRole('button', { name: /Ler a nota de novo/ })).not.toBeInTheDocument();
   });
 
+  it('"Nota lida" shows the photo of the purchase', async () => {
+    renderAt('/purchases/p1/review');
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    expect(screen.getByRole('link', { name: /Ver foto da nota/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/purchases/p1/photo'),
+    );
+  });
+
+  it('resending from "Nota lida" comes back to the same purchase, and Back skips the camera', async () => {
+    vi.mocked(watchUpload).mockResolvedValue('p1');
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/', '/purchases/p1/review'],
+      initialIndex: 1,
+    });
+    render(<RouterProvider router={router} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Reenviar nota' }));
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+    expect(screen.getByText(/Reenviando a nota de/)).toBeInTheDocument();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
+    expect(watchUpload).toHaveBeenCalledExactlyOnceWith(
+      photo,
+      expect.objectContaining({ replacePurchaseId: 'p1' }),
+    );
+    expect(router.state.location.pathname).toBe('/purchases/p1/review');
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/');
+  });
+
   it('Cancelar goes back to the purchase being read again', async () => {
     reading();
     vi.mocked(cancelUpload).mockResolvedValue({ status: 'cancelled', step: 'extract' });
