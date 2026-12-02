@@ -135,6 +135,8 @@ export interface SmartList {
   warning: { count: number; since: string } | null;
   /** Purchases (distinct days) of the most bought item, 0–3. Below 3 the list can't start yet. */
   progress: number;
+  /** A list is being generated right now (after a receipt): an empty list is not final yet. */
+  refreshing?: boolean;
   /** Set when this is the copy saved on the device (no network). */
   offline?: boolean;
 }

@@ -4,7 +4,7 @@ import { useFetcher, useFetchers, useLoaderData } from 'react-router';
 import type { smartListLoader } from '../app/loaders';
 import { CategoryIcon } from '../components/domain/CategoryIcon';
 import { HeaderActions } from '../components/domain/HeaderActions';
-import { NOTHING_NOW, SmartListEmpty, SmartListWarning } from '../components/domain/SmartListCard';
+import { SmartListEmpty, SmartListWarning } from '../components/domain/SmartListCard';
 import { Amount } from '../components/ui/Amount';
 import { Avatar } from '../components/ui/Avatar';
 import { BlurCard, BlurCardStore } from '../components/ui/BlurCard';
@@ -15,11 +15,13 @@ import {
   bestStore,
   countText,
   daysAgo,
+  emptyText,
   groupByCategory,
   itemCount,
   rhythmText,
   typicalText,
 } from '../lib/smartList';
+import { useRevalidateWhile } from '../lib/useRevalidateWhile';
 import type { SmartListItem, SmartListStore } from '../types';
 
 /** The loader's items with the taps still on their way: the screen changes at the touch. */
@@ -36,6 +38,7 @@ function useTappedItems(items: SmartListItem[]) {
 
 export function SmartList() {
   const list = useLoaderData<typeof smartListLoader>();
+  useRevalidateWhile(Boolean(list.refreshing && !list.offline));
   const items = useTappedItems(list.items);
   const checked = items.filter((i) => i.checked);
 
@@ -65,7 +68,7 @@ export function SmartList() {
           list.progress < 3 ? (
             <SmartListEmpty progress={list.progress} />
           ) : (
-            <p className="texto-corpo text-texto-secundario">{NOTHING_NOW}</p>
+            <p className="texto-corpo text-texto-secundario">{emptyText(list)}</p>
           )
         ) : (
           <Stores

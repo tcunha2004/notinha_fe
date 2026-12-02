@@ -16,12 +16,14 @@ import { Button } from '../components/ui/Button';
 import { SectionHeader } from '../components/ui/SectionHeader';
 import { formatMonth } from '../lib/format';
 import { groupByMonth } from '../lib/purchase';
+import { useRevalidateWhile } from '../lib/useRevalidateWhile';
 
 const RECENT_COUNT = 4;
 
 export function Home() {
   const smartList = useLoaderData<typeof homeLoader>();
   const purchases = usePurchases();
+  useRevalidateWhile(Boolean(smartList?.refreshing && !smartList.offline));
   const smartListCard =
     smartList &&
     (smartList.items.length === 0 && smartList.progress < 3 ? (

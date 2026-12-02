@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { renderGoogleButton } from '../lib/gis';
 import { categoryRing, categoryTotals, groupByMonth } from '../lib/purchase';
+import { GENERATING, NOTHING_NOW } from '../lib/smartList';
 import { NetworkError } from '../services/api';
 import { getMe, getSavedUser, loginWithGoogle, logout } from '../services/auth';
 import { products, purchases } from '../mocks/purchases';
@@ -1107,7 +1108,50 @@ describe('Lista Inteligente', () => {
   it('says there is nothing for now when the data is enough but nothing is due', async () => {
     vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [], progress: 3 });
     renderAt('/smart-list');
-    expect(await screen.findByText('Sua lista está sendo gerada, aguarde')).toBeInTheDocument();
+    expect(await screen.findByText(NOTHING_NOW)).toBeInTheDocument();
+    expect(screen.queryByText(GENERATING)).not.toBeInTheDocument();
+  });
+
+  it('says the list is being generated only while a refresh is running', async () => {
+    vi.mocked(getSmartList).mockResolvedValue({
+      ...smartList,
+      items: [],
+      progress: 3,
+      refreshing: true,
+    });
+    renderAt('/smart-list');
+    expect(await screen.findByText(GENERATING)).toBeInTheDocument();
+  });
+
+  it('keeps asking while the list is being generated, and shows it when it is ready', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      vi.mocked(getSmartList)
+        .mockResolvedValueOnce({ ...smartList, items: [], refreshing: true })
+        .mockResolvedValue({ ...smartList, items: [], refreshing: false });
+      renderAt('/');
+      expect(await screen.findByRole('link', { name: new RegExp(GENERATING) })).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(
+        await screen.findByRole('link', { name: new RegExp(NOTHING_NOW) }),
+      ).toBeInTheDocument();
+      const calls = vi.mocked(getSmartList).mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(getSmartList).toHaveBeenCalledTimes(calls); // done: it stops asking
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never claims to be generating from a copy saved on the device', async () => {
+    vi.mocked(getSmartList).mockResolvedValue({
+      ...smartList,
+      items: [],
+      refreshing: true,
+      offline: true,
+    });
+    renderAt('/smart-list');
+    expect(await screen.findByText(NOTHING_NOW)).toBeInTheDocument();
   });
 
   it.each(['/', '/smart-list'])('has a tab on %s', async (path) => {
@@ -1171,13 +1215,14 @@ describe('Home smart list card', () => {
     });
     renderAt('/');
     expect(await screen.findByText('1 de 3 notas · envie mais 2 para começar')).toBeInTheDocument();
+    expect(screen.getByText(/São necessárias pelo menos 3 notas/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Falta a nota de sábado' })).toBeInTheDocument();
   });
 
   it('says there is nothing for now', async () => {
     vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [] });
     renderAt('/');
-    const card = await screen.findByRole('link', { name: /Sua lista está sendo gerada, aguarde/ });
+    const card = await screen.findByRole('link', { name: new RegExp(NOTHING_NOW) });
     expect(card).toHaveAttribute('href', '/smart-list');
   });
 });
