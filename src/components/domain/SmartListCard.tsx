@@ -8,7 +8,6 @@ import { BlurCard, BlurCardStore } from '../ui/BlurCard';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
 import { ProgressBar } from '../ui/ProgressBar';
-import { SmartListIcon } from './SmartListIcon';
 
 const NEEDED = 3;
 
@@ -44,8 +43,8 @@ export function SmartListEmpty({ progress }: { progress: number }) {
   return (
     <section className="flex flex-col gap-3 rounded-lg border-[1.5px] border-dashed border-linha p-4">
       <p className="texto-legenda text-pretty text-texto-secundario">
-        O Notinha aprende o ritmo das suas compras e te avisa o que está acabando. É necessário pelo menos 3
-        notas com os mesmos produtos.
+        O Notinha aprende o ritmo das suas compras e te avisa o que está acabando. É necessário pelo
+        menos 3 notas com os mesmos produtos.
       </p>
       <ProgressBar
         value={progress}
