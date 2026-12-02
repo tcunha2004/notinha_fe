@@ -16,10 +16,13 @@ export function Avatar({
   name,
   logo,
   size = 'md',
+  white = false,
 }: {
   name: string;
   logo?: string | null;
   size?: keyof typeof sizes;
+  /** All white, no gray ring or fill: for colored backgrounds like the green store card. */
+  white?: boolean;
 }) {
   const [broken, setBroken] = useState(false);
   const base = cn('shrink-0 rounded-full', sizes[size]);
@@ -32,7 +35,7 @@ export function Avatar({
         referrerPolicy="no-referrer"
         onError={() => setBroken(true)}
         // Logos are drawn for a white background, so keep it white in dark mode too.
-        className={cn(base, 'bg-white object-contain p-1 ring-1 ring-linha')}
+        className={cn(base, 'bg-branco object-contain p-1', !white && 'ring-1 ring-linha')}
       />
     );
   }
@@ -41,7 +44,8 @@ export function Avatar({
       aria-hidden
       className={cn(
         base,
-        'grid place-items-center bg-superficie font-bold tracking-[-0.01em] [font-stretch:112%]',
+        white ? 'bg-branco' : 'bg-superficie',
+        'grid place-items-center font-bold tracking-[-0.01em] [font-stretch:112%]',
       )}
     >
       {getInitials(name)}

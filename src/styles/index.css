@@ -250,6 +250,32 @@
   }
 }
 
+/* BlurCard's foot: frosted at the bottom and fading out upward, with no line where it starts.
+   The mask's extra stops ease the fade. */
+@utility desfoque-progressivo {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  mask-image: linear-gradient(
+    to top,
+    #000 0%,
+    #000 45%,
+    rgb(0 0 0 / 0.85) 58%,
+    rgb(0 0 0 / 0.6) 70%,
+    rgb(0 0 0 / 0.3) 84%,
+    rgb(0 0 0 / 0.1) 94%,
+    transparent 100%
+  );
+}
+
+/* Chromium doesn't clip a backdrop-filter to a rounded overflow box (the blur pokes out square over
+   the frame). A neutral filter makes the box the blur's root, and the corners clip again.
+   Chromium only: Safari and Firefox already clip it. */
+@utility desfoque-raiz {
+  @supports (-webkit-app-region: drag) and (not (font: -apple-system-body)) {
+    filter: opacity(1);
+  }
+}
+
 /* Centered content column: the phone layout, kept readable on tablets and desktop. */
 @utility page-container {
   margin-inline: auto;

@@ -4,11 +4,12 @@ import type { purchasesLoader } from '../app/loaders';
 import { CategoryIcon } from '../components/domain/CategoryIcon';
 import { MonthChange } from '../components/domain/MonthChange';
 import { Amount } from '../components/ui/Amount';
+import { BlurCard } from '../components/ui/BlurCard';
 import { Button } from '../components/ui/Button';
 import { IconButton } from '../components/ui/IconButton';
 import { ListRow } from '../components/ui/ListRow';
 import { TopBar } from '../components/ui/TopBar';
-import { CATEGORY_LIST, categoryLabel } from '../lib/categories';
+import { CATEGORY_LIST, categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { cn } from '../lib/cn';
 import {
   formatCurrency,
@@ -119,21 +120,23 @@ function History({
 
   return (
     <>
-      <div className="flex flex-col gap-1 px-5 pt-10">
-        <h2 className="flex items-center gap-3 texto-titulo-2">
-          <CategoryIcon category={category} size="md" />
-          {categoryLabel(category)}
-        </h2>
-        <Amount value={current.total} size="grande" />
-        <p className="texto-legenda text-texto-secundario">em {formatMonth(current.date)}</p>
-        <MonthChange current={current} previous={previous} className="mt-1" />
+      <div className="flex flex-col gap-3 px-5 pt-6">
+        <BlurCard
+          photo={categoryPhotoUrl(category)}
+          title={
+            <>
+              <h2>{categoryLabel(category)}</h2>
+              <Amount value={current.total} size="grande" />
+            </>
+          }
+          subtitle={`em ${formatMonth(current.date)}`}
+          className="[--proporcao:4/3] sm:[--proporcao:16/9]"
+        />
+        <MonthChange current={current} previous={previous} />
       </div>
 
       {/* Visual only: the list below says the same in text. Grows into the free screen height. */}
-      <div
-        aria-hidden
-        className="grid min-h-60 max-h-[24rem] flex-1 grid-cols-6 gap-2 px-5 pt-10"
-      >
+      <div aria-hidden className="grid min-h-60 max-h-[24rem] flex-1 grid-cols-6 gap-2 px-5 pt-10">
         {months.map((m) => (
           <div key={m.key} className="flex min-h-0 min-w-0 flex-col items-center gap-1.5">
             <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-end gap-1">

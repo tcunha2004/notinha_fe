@@ -2,15 +2,17 @@ import { ChevronLeft, Image, RefreshCw, Trash2 } from 'lucide-react';
 import { Outlet } from 'react-router';
 import { usePurchase } from '../app/loaders';
 import { ItemsSection } from '../components/domain/ItemsSection';
-import { PurchaseHero, StickyFooter } from '../components/domain/PurchaseHero';
+import { StickyFooter } from '../components/domain/PurchaseHero';
 import { TotalsCard } from '../components/domain/TotalsCard';
-import { Avatar } from '../components/ui/Avatar';
+import { Amount } from '../components/ui/Amount';
+import { BlurCard, BlurCardStore } from '../components/ui/BlurCard';
 import { Button } from '../components/ui/Button';
 import { IconButton } from '../components/ui/IconButton';
 import { Notice } from '../components/ui/Notice';
 import { TopBar } from '../components/ui/TopBar';
+import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { formatCurrency } from '../lib/format';
-import { getTotals, storeName } from '../lib/purchase';
+import { categoryRing, getTotals, purchaseSubtitle, storeName } from '../lib/purchase';
 import type { Purchase } from '../types';
 import { photoUrl } from '../services/purchases';
 
@@ -31,6 +33,7 @@ function reviewMessage(purchase: Purchase) {
 export function PurchaseDetail() {
   const purchase = usePurchase();
   const needsReview = purchase.status === 'needs_review';
+  const [top] = categoryRing([purchase]);
   const photoLink = (
     <Button
       variant={needsReview ? 'claro' : 'secundario'}
@@ -51,12 +54,27 @@ export function PurchaseDetail() {
         trailing={<IconButton to="delete" icon={Trash2} label="Excluir compra" />}
       />
 
-      <div className="pt-1">
-        <PurchaseHero
-          purchase={purchase}
-          heading="h1"
-          badge={<Avatar name={storeName(purchase)} logo={purchase.store?.logo} size="lg" />}
-        />
+      {/* Over a photo of where most of the money went. */}
+      <div className="px-5 pt-1">
+        <BlurCard
+          photo={categoryPhotoUrl(top?.category ?? 'OUTROS')}
+          chip={
+            top &&
+            top.category !== 'OUTROS' && (
+              <>
+                Mais gasto: {categoryLabel(top.category)} ·{' '}
+                <span className="tabular-nums">{formatCurrency(top.total)}</span>
+              </>
+            )
+          }
+          title={<Amount value={purchase.total_amount} size="grande" />}
+          subtitle={purchaseSubtitle(purchase)}
+          className="[--proporcao:6/5] sm:[--proporcao:2/1]"
+        >
+          <BlurCardStore name={storeName(purchase)} logo={purchase.store?.logo}>
+            <h1 className="line-clamp-2 texto-corpo-forte">{storeName(purchase)}</h1>
+          </BlurCardStore>
+        </BlurCard>
       </div>
 
       <div className="px-5 pt-6">

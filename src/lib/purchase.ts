@@ -327,19 +327,3 @@ export function categoryItems(
     .filter(({ item }) => bucketOf(item) === category && item.total_amount > 0)
     .sort((a, b) => b.item.total_amount - a.item.total_amount);
 }
-
-/** Pushes ascending angles (degrees) at least `gap` apart, around the circle too,
- *  moving them as little as it can. Needs angles.length * gap <= 360. */
-export function spreadAngles(angles: number[], gap: number): number[] {
-  const out = [...angles];
-  const at = (i: number) => out[i] as number; // every index below is in range
-  const last = out.length - 1;
-  for (let i = 1; i <= last; i++) out[i] = Math.max(at(i), at(i - 1) + gap);
-  // Too far round: the last one would crowd the first. Pull everything back from the end.
-  const overflow = last > 0 ? at(last) - (at(0) + 360 - gap) : 0;
-  if (overflow > 0) {
-    out[last] = at(last) - overflow;
-    for (let i = last - 1; i >= 0; i--) out[i] = Math.min(at(i), at(i + 1) - gap);
-  }
-  return out;
-}

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { categoryLabel } from '../lib/categories';
+import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { renderGoogleButton } from '../lib/gis';
 import { categoryRing, categoryTotals, groupByMonth } from '../lib/purchase';
 import { getMe, loginWithGoogle, logout } from '../services/auth';
@@ -70,6 +70,9 @@ function renderAt(path: string, state?: unknown) {
   const entry = { pathname, search: search ? `?${search}` : '', state };
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [entry] })} />);
 }
+
+/** The decorative images on screen (alt=""): photos, logos, icons. */
+const images = () => screen.getAllByRole('presentation').map((img) => img.getAttribute('src'));
 
 describe('routes render without crashing', () => {
   it.each([
@@ -176,6 +179,13 @@ describe('routes render without crashing', () => {
     renderAt('/purchases/p1/review');
     await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
     expect(screen.getByRole('link', { name: /Café torrado · Pilão/ })).toBeInTheDocument();
+  });
+
+  it('the purchase opens on the photo of its biggest category', async () => {
+    renderAt('/purchases/p1');
+    await screen.findByRole('heading', { level: 1, name: 'Mercado Bom Dia' });
+    // Banana (Hortifruti, R$ 8,63) beats Pão francês (Padaria, R$ 6,55); the rest has no category.
+    expect(images()).toContain('/categories/photos/carrot.webp');
   });
 
   it('shows the review banner for a purchase that needs review', async () => {
@@ -458,10 +468,10 @@ describe('/categories', () => {
     expect(getMe).toHaveBeenCalledTimes(1);
   });
 
-  it('the header shows the category icon next to its name', async () => {
-    renderAt('/categories?c=PET'); // never bought: no filter button shows its icon
-    const heading = await screen.findByRole('heading', { level: 2, name: 'Pet' });
-    expect(heading.querySelector('img')).toHaveAttribute('src', '/categories/paw-prints.svg');
+  it('the header shows the category photo', async () => {
+    renderAt('/categories?c=PET'); // never bought: nothing else on screen is about pets
+    await screen.findByRole('heading', { level: 2, name: 'Pet' });
+    expect(images()).toContain('/categories/photos/paw-prints.webp');
   });
 
   it("lists the items behind the month's total", async () => {
@@ -705,16 +715,18 @@ describe('Lista Inteligente', () => {
 
   it('shows the cheapest store and the items by category, with facts only', async () => {
     renderAt('/smart-list');
-    expect(await screen.findByText('Mais barato no Assaí')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Mais barato no Assaí' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('R$ 7,50 a menos que no EPA')).toBeInTheDocument();
     expect(screen.getByText('todos os 4 itens')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Laticínios' })).toBeInTheDocument();
     expect(screen.queryByText(/acabou|acaba em/i)).not.toBeInTheDocument();
   });
 
-  it('checks an item off and shrinks the store card', async () => {
+  it('checks an item off and keeps the store card as it was', async () => {
     renderAt('/smart-list');
-    await screen.findByText('Mais barato no Assaí');
+    await screen.findByRole('heading', { name: 'Mais barato no Assaí' });
     // After the action the loader reloads: the API then says it's checked.
     vi.mocked(getSmartList).mockResolvedValue(checked);
     await userEvent.click(screen.getByRole('button', { name: 'Riscar Leite integral' }));
@@ -722,10 +734,18 @@ describe('Lista Inteligente', () => {
     expect(
       await screen.findByRole('button', { name: 'Desmarcar Leite integral' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Mais barato no Assaí')).not.toBeInTheDocument();
-    expect(screen.getByText('Assaí · R$ 79,90')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Mais barato no Assaí' })).toBeInTheDocument();
+    expect(screen.getByText('79,90')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'No carrinho' })).toBeInTheDocument();
     expect(screen.getByText('4 itens · 1 no carrinho')).toBeInTheDocument();
+  });
+
+  it('opens on a photo of the most urgent item, the other stores below', async () => {
+    renderAt('/smart-list');
+    await screen.findByRole('heading', { name: 'Mais barato no Assaí' });
+    expect(images()).toContain('/categories/photos/glass-of-milk.webp'); // Leite integral
+    const others = screen.getByRole('list', { name: 'Outras lojas' });
+    expect(within(others).getByText('EPA')).toBeInTheDocument();
   });
 
   it('moves the row at the tap, before the API answers', async () => {
@@ -737,7 +757,7 @@ describe('Lista Inteligente', () => {
 
   it('keeps working without signal: no session check after a tap, no error page', async () => {
     renderAt('/smart-list');
-    await screen.findByText('Mais barato no Assaí');
+    await screen.findByRole('heading', { name: 'Mais barato no Assaí' });
     vi.mocked(getMe).mockRejectedValue(new TypeError('Failed to fetch'));
     vi.mocked(getSmartList).mockResolvedValue({ ...checked, offline: true });
     await userEvent.click(screen.getByRole('button', { name: 'Riscar Leite integral' }));
@@ -792,9 +812,7 @@ describe('Lista Inteligente', () => {
   it('says there is nothing for now when the data is enough but nothing is due', async () => {
     vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [], progress: 3 });
     renderAt('/smart-list');
-    expect(
-      await screen.findByText('Nada por agora · a gente avisa quando algo estiver acabando'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Sua lista está sendo gerada, aguarde')).toBeInTheDocument();
   });
 
   it.each(['/', '/smart-list'])('has a tab on %s', async (path) => {
@@ -820,21 +838,33 @@ describe('Lista Inteligente', () => {
 });
 
 describe('Home smart list card', () => {
-  it('previews the three most urgent items and the cheapest store', async () => {
+  it('previews what is left and the cheapest store, with its logo', async () => {
+    const logo = 'https://logos.test/assai.png';
+    vi.mocked(getSmartList).mockResolvedValue({
+      ...smartList,
+      stores: smartList.stores.map((s, i) => (i === 0 ? { ...s, logo } : s)),
+    });
     renderAt('/');
     // The sidebar also links "Lista Inteligente": find the card by its store line.
-    const card = await screen.findByRole('link', { name: /Mais barato no Assaí/ });
+    const card = await screen.findByRole('link', { name: /mais barato · economia de R\$\s7,50/ });
     expect(card).toHaveAttribute('href', '/smart-list');
-    expect(within(card).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(card).getByText('+ 1 item')).toBeInTheDocument();
-    expect(within(card).getByText('Mais barato no Assaí')).toBeInTheDocument();
+    expect(
+      within(card).getByText('Leite integral, Banana prata, Café torrado e mais 1 item'),
+    ).toBeInTheDocument();
+    expect(within(card).getByText('Assaí')).toBeInTheDocument();
+    // The photo is the most urgent item's category (Leite integral → Laticínios).
+    const images = within(card)
+      .getAllByRole('presentation')
+      .map((img) => img.getAttribute('src'));
+    expect(images).toContain(logo);
+    expect(images).toContain(categoryPhotoUrl('LATICÍNIOS'));
   });
 
   it('still opens when the list is unavailable', async () => {
     vi.mocked(getSmartList).mockRejectedValue(new Error('down')); // Review Focus 5
     renderAt('/');
     expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();
-    expect(screen.queryByText(/Mais barato no|de 3 notas/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/mais barato|de 3 notas/i)).not.toBeInTheDocument();
   });
 
   it('shows the empty state and the warning on the home too', async () => {
@@ -852,7 +882,7 @@ describe('Home smart list card', () => {
   it('says there is nothing for now', async () => {
     vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [] });
     renderAt('/');
-    const card = await screen.findByRole('link', { name: /Nada por agora/ });
+    const card = await screen.findByRole('link', { name: /Sua lista está sendo gerada, aguarde/ });
     expect(card).toHaveAttribute('href', '/smart-list');
   });
 });
