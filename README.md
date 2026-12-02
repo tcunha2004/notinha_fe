@@ -58,6 +58,9 @@ src/
 
 - Every color, font size and radius is a token in `src/styles/index.css` (Tailwind's default palette is
   disabled on purpose). Dark mode = redefine the tokens.
+- Archivo is self-hosted (`public/fonts/`, latin subset, SIL OFL license included): no request leaves for Google.
+- The build splits `node_modules` into a `vendor` chunk (`vite.config.ts`). Routes are deliberately not lazy-loaded, so offline
+  support can precache everything.
 - Breakpoints: < 768px phone layout (matches Figma), 768px+ centered 640px column, 1024px+ glass sidebar,
   two-column detail/review and a centered edit dialog.
 - TypeScript is pinned to 6.0: `typescript-eslint` doesn't support the TS 7 native compiler yet.
