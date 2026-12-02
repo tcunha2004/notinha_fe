@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getMe, loginWithGoogle, logout } from './auth';
+import { NetworkError } from './api';
+import { getMe, getSavedUser, loginWithGoogle, logout } from './auth';
 
 const user = { email: 'ana@example.com', name: 'Ana Souza', picture: '' };
 const fetchMock = vi.fn();
@@ -8,7 +9,10 @@ vi.stubGlobal('fetch', fetchMock);
 const respond = (status: number, body?: unknown) =>
   fetchMock.mockResolvedValueOnce(new Response(body ? JSON.stringify(body) : null, { status }));
 
-afterEach(() => fetchMock.mockReset());
+afterEach(() => {
+  fetchMock.mockReset();
+  localStorage.clear();
+});
 
 describe('auth service', () => {
   it('getMe returns the user and sends cookies', async () => {
@@ -56,5 +60,44 @@ describe('auth service', () => {
       expect.stringMatching(/\/auth\/logout$/),
       expect.objectContaining({ method: 'POST', credentials: 'include' }),
     );
+  });
+
+  it('getMe turns a network failure into a NetworkError', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(getMe()).rejects.toBeInstanceOf(NetworkError);
+  });
+
+  describe('last known user (for offline use)', () => {
+    it('is saved when the session check succeeds', async () => {
+      respond(200, user);
+      await getMe();
+      expect(getSavedUser()).toEqual(user);
+    });
+
+    it('is forgotten when the session is gone', async () => {
+      respond(200, user);
+      await getMe();
+      respond(401);
+      await getMe();
+      expect(getSavedUser()).toBeNull();
+    });
+
+    it('is kept when the check fails for lack of network or a server error', async () => {
+      respond(200, user);
+      await getMe();
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await getMe().catch(() => {});
+      respond(503);
+      await getMe().catch(() => {});
+      expect(getSavedUser()).toEqual(user);
+    });
+
+    it('is forgotten on logout', async () => {
+      respond(200, user);
+      await getMe();
+      respond(204);
+      await logout();
+      expect(getSavedUser()).toBeNull();
+    });
   });
 });

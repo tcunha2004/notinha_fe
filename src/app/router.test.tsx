@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { renderGoogleButton } from '../lib/gis';
 import { categoryRing, categoryTotals, groupByMonth } from '../lib/purchase';
-import { getMe, loginWithGoogle, logout } from '../services/auth';
+import { NetworkError } from '../services/api';
+import { getMe, getSavedUser, loginWithGoogle, logout } from '../services/auth';
 import { products, purchases } from '../mocks/purchases';
 import { smartList } from '../mocks/smartList';
 import {
@@ -29,7 +30,12 @@ import {
 } from '../services/purchases';
 import { routes } from './router';
 
-vi.mock('../services/auth', () => ({ getMe: vi.fn(), loginWithGoogle: vi.fn(), logout: vi.fn() }));
+vi.mock('../services/auth', () => ({
+  getMe: vi.fn(),
+  getSavedUser: vi.fn(),
+  loginWithGoogle: vi.fn(),
+  logout: vi.fn(),
+}));
 vi.mock('../lib/gis', () => ({ renderGoogleButton: vi.fn() }));
 vi.mock('../services/smartList', () => ({
   getSmartList: vi.fn(),
@@ -214,6 +220,40 @@ describe('expired session with the app open', () => {
     vi.mocked(getSmartList).mockRejectedValue(new ApiError(401));
     renderAt('/smart-list');
     expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+  });
+});
+
+describe('without network', () => {
+  beforeEach(() => {
+    vi.mocked(getMe).mockRejectedValue(new NetworkError());
+  });
+
+  it('opens the Lista Inteligente from its saved copy, as the last known user', async () => {
+    vi.mocked(getSavedUser).mockReturnValue(user);
+    vi.mocked(getSmartList).mockResolvedValue({ ...smartList, offline: true });
+    vi.mocked(listPurchases).mockRejectedValue(new NetworkError());
+    renderAt('/smart-list');
+    expect(
+      await screen.findByRole('heading', { name: 'Mais barato no Assaí' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Última versão salva no aparelho')).toBeInTheDocument();
+  });
+
+  it('with no saved user says there is no connection, not "Algo deu errado"', async () => {
+    renderAt('/smart-list');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sem conexão' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Algo deu errado')).not.toBeInTheDocument();
+  });
+
+  it('a screen that needs the API says there is no connection', async () => {
+    vi.mocked(getSavedUser).mockReturnValue(user);
+    vi.mocked(getPurchase).mockRejectedValue(new NetworkError());
+    renderAt('/purchases/p1');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sem conexão' }),
+    ).toBeInTheDocument();
   });
 });
 

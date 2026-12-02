@@ -5,7 +5,8 @@ import {
   type ActionFunctionArgs,
   type LoaderFunctionArgs,
 } from 'react-router';
-import { getMe, logout } from '../services/auth';
+import { NetworkError } from '../services/api';
+import { getMe, getSavedUser, logout } from '../services/auth';
 import {
   ApiError,
   deleteItem,
@@ -24,9 +25,18 @@ import {
 } from '../services/smartList';
 import type { ItemInput, User } from '../types';
 
-/** Guard for every private route: no session means the login screen. */
+/** Guard for every private route: no session means the login screen.
+ *  Without network the session can't be checked: go on as the last known user, so the app (and the
+ *  Lista Inteligente's saved copy) opens inside the market. The API still decides on every request. */
 export async function requireUser(): Promise<User> {
-  const user = await getMe();
+  let user;
+  try {
+    user = await getMe();
+  } catch (error) {
+    const saved = error instanceof NetworkError && getSavedUser();
+    if (saved) return saved;
+    throw error;
+  }
   if (!user) throw redirect('/login');
   return user;
 }

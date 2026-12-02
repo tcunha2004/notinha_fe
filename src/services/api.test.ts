@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { API_BASE, request } from './api';
+import { API_BASE, NetworkError, request } from './api';
 import { photoUrl } from './purchases';
 
 const fetchMock = vi.fn();
@@ -14,6 +14,14 @@ describe('API base path', () => {
       '/api/auth/me',
       expect.objectContaining({ credentials: 'include' }),
     );
+  });
+
+  it('tells a network failure from an HTTP error', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(request('/purchases')).rejects.toBeInstanceOf(NetworkError);
+    const aborted = new DOMException('aborted', 'AbortError');
+    fetchMock.mockRejectedValueOnce(aborted);
+    await expect(request('/purchases')).rejects.toBe(aborted); // not offline: someone cancelled it
   });
 
   it('serves the receipt photo link under the same prefix', () => {
