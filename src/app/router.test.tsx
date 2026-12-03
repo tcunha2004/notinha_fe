@@ -383,6 +383,21 @@ describe('authentication', () => {
     },
   );
 
+  it('the privacy policy opens without a session, and the login links to it', async () => {
+    vi.mocked(getMe).mockResolvedValue(null);
+    renderAt('/privacidade');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Política de Privacidade' }),
+    ).toBeInTheDocument();
+    expect(getMe).not.toHaveBeenCalled();
+
+    renderAt('/login');
+    expect(await screen.findByRole('link', { name: 'Política de Privacidade' })).toHaveAttribute(
+      'href',
+      '/privacidade',
+    );
+  });
+
   it('logged in: /login redirects to Início', async () => {
     renderAt('/login');
     expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();

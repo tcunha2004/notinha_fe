@@ -5,6 +5,7 @@ import { EditItemSheet } from '../pages/EditItemSheet';
 import { ErrorPage } from '../pages/ErrorPage';
 import { Home } from '../pages/Home';
 import { Login } from '../pages/Login';
+import { Privacy } from '../pages/Privacy';
 import { Processing } from '../pages/Processing';
 import { Products } from '../pages/Products';
 import { ProductSheet } from '../pages/ProductSheet';
@@ -55,6 +56,8 @@ export const routes: RouteObject[] = [
     HydrateFallback: () => null,
     children: [
       { path: 'login', loader: loginLoader, element: <Login /> },
+      // Public, no session check: Google's consent screen links here.
+      { path: 'privacidade', element: <Privacy /> },
       { path: 'logout', loader: () => redirect('/'), action: logoutAction },
       {
         id: 'auth',

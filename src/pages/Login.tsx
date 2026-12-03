@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Logo } from '../components/domain/Logo';
 import { cn } from '../lib/cn';
 import { renderGoogleButton } from '../lib/gis';
@@ -95,6 +95,12 @@ export function Login() {
               )
             )}
           </div>
+          <Link
+            to="/privacidade"
+            className="self-center texto-legenda text-sobre-marca-secundario underline underline-offset-2"
+          >
+            Política de Privacidade
+          </Link>
         </div>
       </div>
     </main>
