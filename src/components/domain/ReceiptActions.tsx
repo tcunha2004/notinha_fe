@@ -1,11 +1,11 @@
 import { Image, RefreshCw } from 'lucide-react';
-import { useNavigate } from 'react-router';
 import { cn } from '../../lib/cn';
 import { formatPurchaseDate } from '../../lib/format';
 import { storeName } from '../../lib/purchase';
 import { photoUrl } from '../../services/purchases';
-import type { Purchase, Reread } from '../../types';
+import type { Purchase } from '../../types';
 import { Button } from '../ui/Button';
+import { useReceiptPicker } from './ReceiptPicker';
 
 /** The receipt's photo and a new read of it: same pair on the detail and on "Nota lida". */
 export function ReceiptActions({
@@ -17,17 +17,15 @@ export function ReceiptActions({
   variant: 'secundario' | 'claro';
   className?: string;
 }) {
-  const navigate = useNavigate();
+  const openPicker = useReceiptPicker();
 
-  // The new read replaces this purchase (keeping its id), so the camera takes its place in the history:
-  // Back must not land on the screen from before the resend, nor on the camera.
-  const resend = () => {
-    const reread: Reread = {
+  // The new read replaces this purchase (keeping its id), and the reading screen takes its place in
+  // the history: Back must not land on the screen from before the resend.
+  const resend = () =>
+    openPicker({
       id: purchase.id,
       label: `${storeName(purchase)} · ${formatPurchaseDate(purchase.purchased_at, { withTime: true })}`,
-    };
-    void navigate('/scan', { replace: true, state: { reread } });
-  };
+    });
 
   return (
     <div className={cn('flex justify-center flex-wrap gap-2', className)}>

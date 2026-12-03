@@ -20,6 +20,7 @@ import {
   type ProductGroup,
 } from '../lib/purchase';
 import type { Purchase } from '../types';
+import { useReceiptPicker } from '../components/domain/ReceiptPicker';
 
 export function Products() {
   const purchases = usePurchases();
@@ -27,6 +28,7 @@ export function Products() {
 }
 
 function ProductsGrid({ purchases }: { purchases: Purchase[] }) {
+  const openPicker = useReceiptPicker();
   // One card per generic product: "Café torrado" holds Pilão, unbranded and any other brand.
   const groups = useMemo(() => groupProducts(purchases), [purchases]);
   const [query, setQuery] = useState('');
@@ -119,7 +121,7 @@ function ProductsGrid({ purchases }: { purchases: Purchase[] }) {
             Os produtos aparecem aqui conforme você envia notas, com o histórico de preços de cada
             um.
           </p>
-          <Button to="/scan" size="medio" className="mt-4">
+          <Button onClick={() => openPicker()} size="medio" className="mt-4">
             Enviar nota
           </Button>
         </section>

@@ -5,8 +5,8 @@ import { cn } from '../../lib/cn';
 const variants = {
   /** The screen's action. At most one per screen. */
   principal: 'bg-marca text-sobre-marca active:bg-marca-pressionada',
-  /** Main action on the green and on the camera. */
-  neutro: 'bg-botao-neutro text-sobre-botao-neutro',
+  /** Supporting action on the camera's black (any theme). */
+  camera: 'bg-cinza-800 text-branco',
   /** Supporting actions: see photo, cancel. */
   secundario: 'bg-superficie text-texto',
   /** Secondary action on the green. */

@@ -16,6 +16,7 @@ import { Scan } from '../pages/Scan';
 import { Terms } from '../pages/Terms';
 import { SmartList } from '../pages/SmartList';
 import { TotalSheet } from '../pages/TotalSheet';
+import { ReceiptPicker } from '../components/domain/ReceiptPicker';
 import { AppShell } from './AppShell';
 import {
   deletePurchaseAction,
@@ -48,10 +49,11 @@ const sheetRoutes = [editItemRoute, totalRoute, deleteRoute];
 export const routes: RouteObject[] = [
   {
     element: (
-      <>
+      // Inside the router (it navigates), around every screen (any of them can send a receipt).
+      <ReceiptPicker>
         <Outlet />
         <ScrollRestoration />
-      </>
+      </ReceiptPicker>
     ),
     errorElement: <ErrorPage />,
     HydrateFallback: () => null,

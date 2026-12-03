@@ -1,6 +1,7 @@
-import { TriangleAlert } from 'lucide-react';
+import { RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
+import { checkImage, useReceiptPicker } from '../components/domain/ReceiptPicker';
 import { StepList, type Step } from '../components/domain/StepList';
 import { Button } from '../components/ui/Button';
 import { ProgressBar } from '../components/ui/ProgressBar';
@@ -18,7 +19,8 @@ const SLOW_MS = 10_000;
  *  'unavailable' = the AI or search service is busy, slow or down (temporary).
  *  'unexpected' = a bug or an error we don't know: not the user's connection.
  *  'lost' = the API forgot the job (it restarted, or it expired). 'timeout' = it took too long.
- *  'toobig' = the host refused the size of the photo.
+ *  'toobig' = the photo is over 10 MB (checked here, or refused by the host).
+ *  'format' = the file picked is not a JPG/PNG photo (checked here, nothing was sent).
  *  'network' = the request never got an answer: the photo is fine, so we offer to resend the same one. */
 type Problem = keyof typeof problems;
 type Phase = 'reading' | Problem;
@@ -54,7 +56,11 @@ const problems = {
   },
   toobig: {
     title: 'A foto é grande demais',
-    text: 'O envio recusou o tamanho da foto. Tire outra, ou escolha uma menor.',
+    text: 'O limite é de 10 MB. Tire outra foto, ou escolha uma menor. Nada foi enviado.',
+  },
+  format: {
+    title: 'Esse arquivo não é uma foto',
+    text: 'Escolha uma foto da nota em JPG ou PNG. Nada foi enviado.',
   },
   network: {
     title: 'Não deu pra enviar agora',
@@ -142,11 +148,18 @@ async function tryCancel(jobId: string) {
   }
 }
 
+/** A new photo picked on this screen (after an error) opens it again: start over, from a clean state. */
 export function Processing() {
+  return <Reading key={useLocation().key} />;
+}
+
+function Reading() {
   const navigate = useNavigate();
+  const openPicker = useReceiptPicker();
   const { file, reread } = (useLocation().state as { file?: File; reread?: Reread } | null) ?? {};
   const replaceId = reread?.id; // "Reenviar nota": this purchase is replaced if the read succeeds
-  const [phase, setPhase] = useState<Phase>('reading');
+  // A file we already know the API refuses is never uploaded: straight to its error.
+  const [phase, setPhase] = useState<Phase>(() => (file && checkImage(file)) || 'reading');
   const [step, setStep] = useState('queued');
   const [slow, setSlow] = useState(false);
   const [existingId, setExistingId] = useState<string>();
@@ -161,7 +174,7 @@ export function Processing() {
   // way other than finishing cancels the job, so the API saves nothing. StrictMode mounts twice in dev:
   // the first attempt is cancelled, the second goes on.
   useEffect(() => {
-    if (!file) return;
+    if (!file || checkImage(file)) return;
     const abort = new AbortController();
     const { signal } = abort;
     controller.current = abort;
@@ -221,8 +234,8 @@ export function Processing() {
     return () => clearTimeout(timer);
   }, [phase]);
 
-  // Opened by URL or after a refresh lost the photo: nothing to read.
-  if (!file) return <Navigate to="/scan" replace state={{ reread }} />;
+  // Opened by URL or after a refresh lost the photo: nothing to read, back to where it started.
+  if (!file) return <Navigate to={reread ? `/purchases/${reread.id}` : '/'} replace />;
 
   const retry = () => {
     setSlow(false);
@@ -230,7 +243,7 @@ export function Processing() {
     setPhase('reading');
     setAttempt((n) => n + 1);
   };
-  const newPhoto = () => navigate('/scan', { replace: true, state: { reread } });
+  const newPhoto = () => openPicker(reread);
   const original = reread ? `/purchases/${reread.id}` : '/';
   // Cancelar: the API answers what became of the job. A purchase that was already saved stays saved,
   // so we show it instead of pretending it was cancelled.
@@ -263,6 +276,15 @@ export function Processing() {
               ? 'Guardando a compra e a foto da nota.'
               : 'A IA está lendo a loja, a data e cada item.'}
           </p>
+          {reread && (
+            <p className="mt-6 flex max-w-[400px] gap-3 rounded-md bg-sobre-marca-suave p-4 texto-legenda">
+              <RefreshCw aria-hidden size={18} className="mt-px shrink-0" />
+              <span>
+                <span className="font-semibold">Reenviando a nota de {reread.label}.</span> Se a
+                leitura der certo, ela substitui a compra atual, inclusive suas correções.
+              </span>
+            </p>
+          )}
           <div className="mt-8" aria-live="polite">
             <StepList steps={readingSteps(step, slow)} />
           </div>
@@ -299,7 +321,7 @@ export function Processing() {
         </div>
 
         <div className="flex flex-col gap-3">
-          {phase === 'unreadable' || phase === 'toobig' ? (
+          {phase === 'unreadable' || phase === 'toobig' || phase === 'format' ? (
             <Button onClick={newPhoto}>Tirar outra foto</Button>
           ) : phase === 'invalid' ? (
             <Button onClick={newPhoto}>Enviar outra nota</Button>

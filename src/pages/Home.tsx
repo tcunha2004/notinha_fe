@@ -17,10 +17,12 @@ import { SectionHeader } from '../components/ui/SectionHeader';
 import { formatMonth } from '../lib/format';
 import { groupByMonth } from '../lib/purchase';
 import { useRefreshWhenListReady } from '../lib/useRefreshWhenListReady';
+import { useReceiptPicker } from '../components/domain/ReceiptPicker';
 
 const RECENT_COUNT = 4;
 
 export function Home() {
+  const openPicker = useReceiptPicker();
   const smartList = useLoaderData<typeof homeLoader>();
   const purchases = usePurchases();
   useRefreshWhenListReady(Boolean(smartList?.refreshing && !smartList.offline));
@@ -111,7 +113,7 @@ export function Home() {
           <p className="texto-corpo text-texto-secundario">
             Fotografe a primeira nota do mercado ou farmácia e a gente organiza suas compras.
           </p>
-          <Button to="/scan" size="medio" className="mt-4">
+          <Button onClick={() => openPicker()} size="medio" className="mt-4">
             Enviar nota
           </Button>
         </section>

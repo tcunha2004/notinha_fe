@@ -8,8 +8,10 @@ import { Button } from '../components/ui/Button';
 import { SectionHeader } from '../components/ui/SectionHeader';
 import { formatCurrency, formatMonthYear } from '../lib/format';
 import { filterPurchases, groupByMonth } from '../lib/purchase';
+import { useReceiptPicker } from '../components/domain/ReceiptPicker';
 
 export function Purchases() {
+  const openPicker = useReceiptPicker();
   const purchases = usePurchases();
   const [query, setQuery] = useState('');
   if (!purchases) return <PurchasesOffline title="Compras" />;
@@ -55,7 +57,7 @@ export function Purchases() {
           <p className="texto-corpo text-texto-secundario">
             Suas compras aparecem aqui, organizadas por mês, conforme você envia notas.
           </p>
-          <Button to="/scan" size="medio" className="mt-4">
+          <Button onClick={() => openPicker()} size="medio" className="mt-4">
             Enviar nota
           </Button>
         </section>

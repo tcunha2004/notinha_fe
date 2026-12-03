@@ -4,6 +4,7 @@ import { cn } from '../../lib/cn';
 import { Button } from '../ui/Button';
 import { Logo } from './Logo';
 import { SmartListIcon } from './SmartListIcon';
+import { useReceiptPicker } from './ReceiptPicker';
 
 const items = [
   { to: '/', label: 'Início', icon: House },
@@ -14,6 +15,7 @@ const items = [
 
 /** Desktop (≥ 1024px) version of the tab bar: flat, separated by a line, no shadow. */
 export function Sidebar({ className }: { className?: string }) {
+  const openPicker = useReceiptPicker();
   return (
     <aside
       className={cn(
@@ -48,7 +50,7 @@ export function Sidebar({ className }: { className?: string }) {
         </ul>
       </nav>
       <div className="mt-auto flex flex-col gap-3">
-        <Button to="/scan">
+        <Button onClick={() => openPicker()}>
           <Camera aria-hidden size={20} />
           Enviar nota
         </Button>

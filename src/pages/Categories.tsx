@@ -33,6 +33,7 @@ import {
   type ProductEntry,
 } from '../lib/purchase';
 import type { ItemCategory, Purchase } from '../types';
+import { useReceiptPicker } from '../components/domain/ReceiptPicker';
 
 /** One category at a time: its latest 6 months. The month is the latest one with purchases. */
 export function Categories() {
@@ -45,6 +46,7 @@ export function Categories() {
 }
 
 function CategoriesScreen({ purchases }: { purchases: Purchase[] }) {
+  const openPicker = useReceiptPicker();
   const [params, setParams] = useSearchParams();
   const [latest] = groupByMonth(purchases);
 
@@ -106,7 +108,7 @@ function CategoriesScreen({ purchases }: { purchases: Purchase[] }) {
           <p className="texto-corpo text-texto-secundario">
             Fotografe a primeira nota do mercado ou farmácia e a gente organiza suas compras.
           </p>
-          <Button to="/scan" size="medio" className="mt-4">
+          <Button onClick={() => openPicker()} size="medio" className="mt-4">
             Enviar nota
           </Button>
         </section>

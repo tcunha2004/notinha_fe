@@ -74,7 +74,19 @@ beforeEach(() => {
   vi.mocked(listProducts).mockResolvedValue(products);
   vi.mocked(getSmartList).mockResolvedValue(smartList);
   vi.mocked(getPurchase).mockImplementation(async (id) => purchases.find((p) => p.id === id));
+  // The photo tips were already confirmed: "Enviar nota" opens the picker directly (see 'photo tips').
+  localStorage.setItem(TIPS_SEEN, '1');
 });
+
+const TIPS_SEEN = 'notinha:dicas-foto';
+/** The app's single hidden file input, behind every "Enviar nota". */
+const photoInput = () => screen.getByLabelText<HTMLInputElement>('Foto da nota');
+/** The green camera button of the tab bar. */
+const sendTab = () =>
+  within(screen.getAllByRole('navigation', { name: 'Principal' }).at(-1) as HTMLElement).getByRole(
+    'button',
+    { name: 'Enviar nota' },
+  );
 
 function renderAt(path: string, state?: unknown) {
   const [pathname = '', search] = path.split('?');
@@ -90,7 +102,6 @@ const images = () => screen.getAllByRole('presentation').map((img) => img.getAtt
 describe('routes render without crashing', () => {
   it.each([
     ['/', 'Início'],
-    ['/scan', 'Enviar nota'],
     ['/purchases/p1/review', 'Nota lida'],
     ['/purchases', 'Compras'],
     ['/products', 'Produtos'],
@@ -323,11 +334,8 @@ describe('purchases are loaded once for all tabs', () => {
     vi.mocked(watchUpload).mockResolvedValue('p1');
     renderAt('/');
     await screen.findByRole('heading', { level: 1, name: 'Início' });
-    await userEvent.click(tab('Enviar nota'));
-    await userEvent.upload(
-      await screen.findByLabelText('Galeria'),
-      new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' }),
-    );
+    await userEvent.click(sendTab());
+    await userEvent.upload(photoInput(), new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' }));
     await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
     expect(listPurchases).toHaveBeenCalledTimes(2);
   });
@@ -373,7 +381,7 @@ describe('purchases are loaded once for all tabs', () => {
 });
 
 describe('authentication', () => {
-  it.each(['/', '/scan', '/purchases/p2'])(
+  it.each(['/', '/scan/processing', '/purchases/p2'])(
     'logged out: %s shows the login screen',
     async (path) => {
       vi.mocked(getMe).mockResolvedValue(null);
@@ -519,27 +527,37 @@ describe('reading a receipt again', () => {
     render(<RouterProvider router={router} />);
     return router;
   }
-  const reread = async () => {
-    await userEvent.click(await screen.findByRole('button', { name: /Reenviar nota/ }));
-    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
-  };
-  const pick = async () => userEvent.upload(await screen.findByLabelText('Galeria'), photo);
+  const reread = async () =>
+    userEvent.click(await screen.findByRole('button', { name: /Reenviar nota/ }));
+  const pick = async () => userEvent.upload(photoInput(), photo);
   const reading = () =>
     vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
       onJob('j1');
       return new Promise(() => {});
     });
 
-  it('Scan says which purchase is being read again, and that it will be replaced', async () => {
+  it('"Reenviar nota" opens the picker directly, with no screen in between', async () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click');
     openDetail();
     await reread();
-    expect(screen.getByText(new RegExp(`Reenviando a nota de ${STORE}`))).toBeInTheDocument();
-    expect(screen.getByText(/será substituída/)).toBeInTheDocument();
+    expect(click).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { level: 1, name: STORE })).toBeInTheDocument();
   });
 
-  it('a plain scan shows no re-read context', async () => {
-    renderAt('/scan');
-    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+  it('the reading screen says which purchase is being read again, and that it will be replaced', async () => {
+    reading();
+    openDetail();
+    await reread();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(screen.getByText(new RegExp(`Reenviando a nota de ${STORE}`))).toBeInTheDocument();
+    expect(screen.getByText(/substitui a compra atual/)).toBeInTheDocument();
+  });
+
+  it('a plain read shows no re-read context', async () => {
+    reading();
+    renderAt('/scan/processing', { file: photo });
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
     expect(screen.queryByText(/Reenviando/)).not.toBeInTheDocument();
   });
 
@@ -557,13 +575,14 @@ describe('reading a receipt again', () => {
 
   it('a plain upload replaces nothing', async () => {
     reading();
-    renderAt('/scan');
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
     await pick();
     await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
     expect(vi.mocked(watchUpload).mock.calls[0]?.[1].replacePurchaseId).toBeUndefined();
   });
 
-  it('on success it opens the same purchase with fresh data, and Back skips the camera', async () => {
+  it('on success it opens the same purchase with fresh data, and Back skips the reading', async () => {
     vi.mocked(watchUpload).mockResolvedValue('p2');
     const router = openDetail();
     await reread();
@@ -573,7 +592,7 @@ describe('reading a receipt again', () => {
     expect(router.state.location.pathname).toBe('/purchases/p2/review');
     expect(listPurchases).toHaveBeenCalledTimes(2); // the list was loaded again after the scan
     await act(() => router.navigate(-1));
-    // Not the camera: the screen from before the re-read.
+    // Not the reading screen: the one from before the re-read.
     expect(router.state.location.pathname).toBe('/purchases');
   });
 
@@ -601,7 +620,7 @@ describe('reading a receipt again', () => {
     );
   });
 
-  it('resending from "Nota lida" comes back to the same purchase, and Back skips the camera', async () => {
+  it('resending from "Nota lida" comes back to the same purchase, and Back skips the reading', async () => {
     vi.mocked(watchUpload).mockResolvedValue('p1');
     const router = createMemoryRouter(routes, {
       initialEntries: ['/', '/purchases/p1/review'],
@@ -610,8 +629,6 @@ describe('reading a receipt again', () => {
     render(<RouterProvider router={router} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Reenviar nota' }));
     const loadsBefore = vi.mocked(getPurchase).mock.calls.length;
-    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
-    expect(screen.getByText(/Reenviando a nota de/)).toBeInTheDocument();
     await pick();
     await screen.findByRole('heading', { level: 1, name: 'Nota lida' });
     expect(watchUpload).toHaveBeenCalledExactlyOnceWith(
@@ -643,8 +660,22 @@ describe('reading a receipt again', () => {
     await screen.findByRole('heading', { level: 1, name: 'Não deu pra ler a nota' });
     expect(screen.getByRole('alert')).toHaveTextContent('A compra original continua como estava');
     await userEvent.click(screen.getByRole('button', { name: 'Tirar outra foto' }));
-    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
-    expect(screen.getByText(new RegExp(`Reenviando a nota de ${STORE}`))).toBeInTheDocument();
+    await pick();
+    await waitFor(() => expect(watchUpload).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(watchUpload).mock.calls[1]?.[1].replacePurchaseId).toBe('p2');
+  });
+
+  it('a new photo after an error replaces the error screen: Back never sends the old one again', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new UploadError('unreadable'));
+    const router = openDetail();
+    await reread();
+    await pick();
+    await userEvent.click(await screen.findByRole('button', { name: 'Tirar outra foto' }));
+    await pick();
+    await waitFor(() => expect(watchUpload).toHaveBeenCalledTimes(2));
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/purchases');
+    expect(watchUpload).toHaveBeenCalledTimes(2);
   });
 
   it('a photo that is another saved receipt points to it, and the original stays', async () => {
@@ -683,15 +714,6 @@ describe('reading a receipt again', () => {
     expect(router.state.location.pathname).toBe('/purchases');
   });
 
-  it('closing the camera goes back to the purchase, replacing its history entry', async () => {
-    const router = openDetail();
-    await reread();
-    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }));
-    await screen.findByRole('heading', { level: 1, name: STORE });
-    await act(() => router.navigate(-1));
-    expect(router.state.location.pathname).toBe('/purchases');
-  });
-
   it('an error while following a job that may still run does not promise the original stays', async () => {
     vi.mocked(watchUpload).mockImplementation(async (_file, { onJob }: Watch) => {
       onJob('j1');
@@ -704,12 +726,10 @@ describe('reading a receipt again', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('compra original');
   });
 
-  it('losing the photo (a refresh) keeps the re-read mode', async () => {
+  it('losing the photo (a refresh) goes back to the purchase being read again', async () => {
     const reread = { id: 'p2', label: `${STORE} · Hoje, 10:15` };
     renderAt('/scan/processing', { reread });
-    expect(
-      await screen.findByText(new RegExp(`Reenviando a nota de ${STORE}`)),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: STORE })).toBeInTheDocument();
   });
 
   it('a plain failed upload does not talk about an original purchase', async () => {
@@ -721,12 +741,6 @@ describe('reading a receipt again', () => {
 });
 
 describe('sending a receipt', () => {
-  it('has no flash button: a web page cannot control the camera flash', async () => {
-    renderAt('/scan');
-    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
-    expect(screen.queryByRole('button', { name: /flash/i })).not.toBeInTheDocument();
-  });
-
   const photo = new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' });
   const processing = () => renderAt('/scan/processing', { file: photo });
   type Watch = Parameters<typeof watchUpload>[1];
@@ -738,10 +752,15 @@ describe('sending a receipt', () => {
       return new Promise(() => {});
     });
 
-  it('picking a photo starts reading it', async () => {
+  it('the camera tab opens the picker directly, and the photo starts being read', async () => {
     reading();
-    renderAt('/scan');
-    await userEvent.upload(await screen.findByLabelText('Galeria'), photo);
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click');
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    await userEvent.click(sendTab());
+    expect(click).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();
+    await userEvent.upload(photoInput(), photo);
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' }),
     ).toBeInTheDocument();
@@ -873,17 +892,26 @@ describe('sending a receipt', () => {
   it('a photo over 10 MB is refused before uploading', async () => {
     const big = new File(['x'], 'nota.jpg', { type: 'image/jpeg' });
     Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 });
-    renderAt('/scan');
-    await userEvent.upload(await screen.findByLabelText('Galeria'), big);
-    expect(await screen.findByRole('alert')).toHaveTextContent('A foto passa de 10 MB');
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    await userEvent.upload(photoInput(), big);
+    await screen.findByRole('heading', { level: 1, name: 'A foto é grande demais' });
+    expect(screen.getByRole('alert')).toHaveTextContent('10 MB');
+    expect(screen.getByRole('button', { name: 'Tirar outra foto' })).toBeInTheDocument();
     expect(watchUpload).not.toHaveBeenCalled();
   });
 
-  it('opening the processing screen without a photo goes back to the camera', async () => {
+  it('a file that is not a JPG/PNG photo is refused before uploading', async () => {
+    renderAt('/scan/processing', {
+      file: new File(['%PDF'], 'nota.pdf', { type: 'application/pdf' }),
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Esse arquivo não é uma foto' });
+    expect(watchUpload).not.toHaveBeenCalled();
+  });
+
+  it('opening the processing screen without a photo goes home', async () => {
     renderAt('/scan/processing');
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Enviar nota' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();
   });
 
   const success = { level: 1, name: 'Nota lida' } as const;
@@ -913,10 +941,9 @@ describe('sending a receipt', () => {
     });
     expect(heading).toHaveFocus();
     expect(screen.getByRole('alert')).toHaveTextContent('Nada foi salvo');
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click');
     await userEvent.click(screen.getByRole('button', { name: 'Tirar outra foto' }));
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Enviar nota' }),
-    ).toBeInTheDocument();
+    expect(click).toHaveBeenCalledOnce(); // the picker, straight from the error screen
   });
 
   it('an already saved receipt points to the existing purchase', async () => {
@@ -967,6 +994,226 @@ describe('sending a receipt', () => {
     processing();
     vi.mocked(getMe).mockResolvedValue(null);
     expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+  });
+});
+
+describe('photo tips', () => {
+  const TIPS = 'Como fotografar a nota';
+  let click: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    localStorage.removeItem(TIPS_SEEN); // first time
+    click = vi.spyOn(HTMLInputElement.prototype, 'click');
+  });
+
+  const home = async () => {
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+  };
+
+  it('the first time, "Enviar nota" shows how to photograph the receipt, and opens nothing yet', async () => {
+    await home();
+    await userEvent.click(sendTab());
+    const tips = screen.getByRole('dialog', { name: TIPS });
+    expect(
+      within(tips)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'A nota inteira no quadroDo cabeçalho até o total',
+      'Um lugar bem iluminadoSem sombras nem reflexos',
+      'A nota esticadaSem dobras nem amassados',
+      'O texto nítidoSem tremor nem desfoque',
+    ]);
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it('closing them opens nothing, and they come back on the next tap', async () => {
+    await home();
+    await userEvent.click(sendTab());
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: TIPS })).getByRole('button', { name: 'Fechar' }),
+    );
+    expect(screen.queryByRole('dialog', { name: TIPS })).not.toBeInTheDocument();
+    expect(click).not.toHaveBeenCalled();
+    expect(localStorage.getItem(TIPS_SEEN)).toBeNull();
+    await userEvent.click(sendTab());
+    expect(screen.getByRole('dialog', { name: TIPS })).toBeInTheDocument();
+  });
+
+  it('"Entendi" opens the picker, and from then on every "Enviar nota" opens it directly', async () => {
+    await home();
+    await userEvent.click(sendTab());
+    await userEvent.click(screen.getByRole('button', { name: 'Entendi' }));
+    expect(click).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog', { name: TIPS })).not.toBeInTheDocument();
+    expect(localStorage.getItem(TIPS_SEEN)).not.toBeNull();
+    // The tab and the sidebar button behave the same way.
+    for (const button of screen.getAllByRole('button', { name: 'Enviar nota' })) {
+      await userEvent.click(button);
+    }
+    expect(screen.queryByRole('dialog', { name: TIPS })).not.toBeInTheDocument();
+    expect(click).toHaveBeenCalledTimes(
+      1 + screen.getAllByRole('button', { name: 'Enviar nota' }).length,
+    );
+  });
+
+  it('the sidebar\'s "Enviar nota" shows the same tips the first time', async () => {
+    await home();
+    const sidebar = screen
+      .getAllByRole('button', { name: 'Enviar nota' })
+      .find((b) => b !== sendTab());
+    await userEvent.click(sidebar as HTMLElement);
+    expect(screen.getByRole('dialog', { name: TIPS })).toBeInTheDocument();
+  });
+
+  it('the photo picked after "Entendi" is read', async () => {
+    vi.mocked(watchUpload).mockResolvedValue('p1');
+    await home();
+    await userEvent.click(sendTab());
+    await userEvent.click(screen.getByRole('button', { name: 'Entendi' }));
+    await userEvent.upload(photoInput(), new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Nota lida' })).toBeInTheDocument();
+  });
+});
+
+describe('camera (phone)', () => {
+  const track = { stop: vi.fn() };
+  const stream = { getTracks: () => [track] } as unknown as MediaStream;
+  const getUserMedia = vi.fn();
+  let click: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    getUserMedia.mockResolvedValue(stream);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia },
+      configurable: true,
+    });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    click = vi.spyOn(HTMLInputElement.prototype, 'click');
+    // jsdom has no video frames nor canvas: a 1080px frame encoded as a JPEG.
+    vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(1080);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) =>
+      done(new Blob(['jpeg'], { type: 'image/jpeg' })),
+    );
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'mediaDevices');
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** Início, then the green camera button: the router, to check where Back goes. */
+  async function openCamera() {
+    const router = createMemoryRouter(routes, { initialEntries: ['/'] });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    await userEvent.click(sendTab());
+    await screen.findByRole('heading', { level: 1, name: 'Enviar nota' });
+    return router;
+  }
+  const shutter = () => screen.getByRole('button', { name: 'Tirar foto' });
+
+  it('"Enviar nota" opens our camera straight away: back camera, shutter and Biblioteca', async () => {
+    await openCamera();
+    await waitFor(() => expect(shutter()).toBeEnabled());
+    expect(getUserMedia).toHaveBeenCalledWith(
+      expect.objectContaining({
+        video: expect.objectContaining({ facingMode: { ideal: 'environment' } }),
+      }),
+    );
+    expect(screen.getByRole('button', { name: 'Biblioteca' })).toBeInTheDocument();
+    expect(click).not.toHaveBeenCalled(); // no system menu
+  });
+
+  it('the first time, "Entendi" opens the camera', async () => {
+    localStorage.removeItem(TIPS_SEEN);
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    await userEvent.click(sendTab());
+    await userEvent.click(screen.getByRole('button', { name: 'Entendi' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Enviar nota' }),
+    ).toBeInTheDocument();
+  });
+
+  it('the shutter sends the frame as a JPEG, and Back skips the camera', async () => {
+    vi.mocked(watchUpload).mockReturnValue(new Promise(() => {}));
+    const router = await openCamera();
+    await waitFor(() => expect(shutter()).toBeEnabled());
+    await userEvent.click(shutter());
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    const file = vi.mocked(watchUpload).mock.calls[0]?.[0];
+    expect(file?.type).toBe('image/jpeg');
+    expect(track.stop).toHaveBeenCalled(); // the camera is off once it's left
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it("Biblioteca opens the phone's photo picker, and its photo is read the same way", async () => {
+    vi.mocked(watchUpload).mockReturnValue(new Promise(() => {}));
+    const router = await openCamera();
+    await userEvent.click(screen.getByRole('button', { name: 'Biblioteca' }));
+    expect(click).toHaveBeenCalledOnce();
+    const photo = new File(['jpeg'], 'nota.jpg', { type: 'image/jpeg' });
+    await userEvent.upload(photoInput(), photo);
+    await screen.findByRole('heading', { level: 1, name: 'Lendo sua nota…' });
+    expect(watchUpload).toHaveBeenCalledWith(photo, expect.anything());
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('a denied camera says how to allow it, and offers the library', async () => {
+    getUserMedia.mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+    await openCamera();
+    expect(await screen.findByRole('heading', { name: 'Sem acesso à câmera' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Ajustes do Site');
+    expect(screen.queryByRole('button', { name: 'Tirar foto' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Escolher da biblioteca/ }));
+    expect(click).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
+  });
+
+  it('a camera that cannot start (busy, missing) also offers the library', async () => {
+    getUserMedia.mockRejectedValue(new DOMException('busy', 'NotReadableError'));
+    await openCamera();
+    expect(
+      await screen.findByRole('heading', { name: 'Não deu pra abrir a câmera' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Escolher da biblioteca/ })).toBeInTheDocument();
+  });
+
+  it('Fechar goes back and turns the camera off', async () => {
+    await openCamera();
+    await waitFor(() => expect(shutter()).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it('"Reenviar nota" opens the camera for that purchase; Fechar returns to it', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/purchases', '/purchases/p2'],
+      initialIndex: 1,
+    });
+    render(<RouterProvider router={router} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Reenviar nota/ }));
+    expect(await screen.findByText('A nova leitura substitui a compra')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    await screen.findByRole('heading', { level: 1, name: 'Hortifruti Sol Nascente' });
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/purchases');
+  });
+
+  it('on a desktop (no touch) "Enviar nota" opens the file dialog, not the camera', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    await userEvent.click(sendTab());
+    expect(click).toHaveBeenCalledOnce();
+    expect(getUserMedia).not.toHaveBeenCalled();
   });
 });
 
@@ -1065,7 +1312,7 @@ describe('/categories', () => {
     renderAt('/categories');
     expect(await screen.findByRole('heading', { name: 'Nenhuma nota ainda' })).toBeInTheDocument();
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: 'Enviar nota' })).toBeInTheDocument();
+    expect(main.getByRole('button', { name: 'Enviar nota' })).toBeInTheDocument();
   });
 });
 
@@ -1363,10 +1610,9 @@ describe('Lista Inteligente', () => {
     renderAt('/smart-list');
     // The tab bar and the sidebar also have an "Enviar nota": look inside the notice.
     const notice = await screen.findByRole('region', { name: 'Falta a nota de sábado' });
-    expect(within(notice).getByRole('link', { name: 'Enviar nota' })).toHaveAttribute(
-      'href',
-      '/scan',
-    );
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click');
+    await userEvent.click(within(notice).getByRole('button', { name: 'Enviar nota' }));
+    expect(click).toHaveBeenCalledOnce();
     await userEvent.click(within(notice).getByRole('button', { name: 'Não tenho a nota' }));
     expect(dismissWarning).toHaveBeenCalled();
   });

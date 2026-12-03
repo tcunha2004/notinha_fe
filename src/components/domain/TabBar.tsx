@@ -1,6 +1,7 @@
 import { Camera, House, Package, ReceiptText, type LucideIcon } from 'lucide-react';
-import { Link, NavLink } from 'react-router';
+import { NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
+import { useReceiptPicker } from './ReceiptPicker';
 import { SmartListIcon } from './SmartListIcon';
 
 function Tab({ to, label, icon: Icon }: { to: string; label: string; icon: LucideIcon }) {
@@ -23,6 +24,7 @@ function Tab({ to, label, icon: Icon }: { to: string; label: string; icon: Lucid
 
 /** Floating bar: a white pill with the tabs on the left, the green camera shortcut on the right. */
 export function TabBar({ className }: { className?: string }) {
+  const openPicker = useReceiptPicker();
   return (
     <nav
       aria-label="Principal"
@@ -38,13 +40,14 @@ export function TabBar({ className }: { className?: string }) {
           <Tab to="/products" label="Produtos" icon={Package} />
           <Tab to="/purchases" label="Compras" icon={ReceiptText} />
         </div>
-        <Link
-          to="/scan"
+        <button
+          type="button"
+          onClick={() => openPicker()}
           aria-label="Enviar nota"
           className="pressable grid size-16 shrink-0 place-items-center rounded-full bg-marca text-sobre-marca shadow-[0_8px_24px_-8px_rgb(11_11_12/0.25)] active:bg-marca-pressionada"
         >
           <Camera aria-hidden size={26} strokeWidth={2} />
-        </Link>
+        </button>
       </div>
     </nav>
   );

@@ -15,11 +15,13 @@ import { BlurCard, BlurCardStore } from '../ui/BlurCard';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
 import { ProgressBar } from '../ui/ProgressBar';
+import { useReceiptPicker } from './ReceiptPicker';
 
 const NEEDED = 3;
 
 /** "Falta a nota": items checked off by hand and no receipt since. */
 export function SmartListWarning({ warning }: { warning: NonNullable<SmartList['warning']> }) {
+  const openPicker = useReceiptPicker();
   const fetcher = useFetcher();
   const titleId = useId();
   return (
@@ -28,7 +30,7 @@ export function SmartListWarning({ warning }: { warning: NonNullable<SmartList['
       titleId={titleId}
       action={
         <div className="flex flex-wrap gap-2">
-          <Button to="/scan" variant="tinta" size="medio">
+          <Button onClick={() => openPicker()} variant="tinta" size="medio">
             Enviar nota
           </Button>
           <fetcher.Form method="post" action="/smart-list">
