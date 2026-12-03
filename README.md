@@ -1,89 +1,104 @@
-# Notinha · frontend
+<div align="center">
 
-Web app where you photograph a grocery receipt (Brazilian NFC-e), an AI reads the store and every line item,
-and the app keeps your purchase and price history. This repo is **only the frontend**; the backend
-(`notinha_api`, FastAPI + LangGraph) lives elsewhere.
+<img src="public/notinha-favicon.png" alt="" width="72">
 
-> **Current scope:** auth is real (Sign in with Google, then an `HttpOnly` session cookie issued by the API).
-> Purchases are still mocked behind `src/services/purchases.ts`. Swap that module for real API calls;
-> components never import mocks directly. No camera or persistence yet.
+# Notinha
 
-## Run
+**Photograph a grocery receipt. Know what you spend, how prices move and what to buy next.**
 
-The API and Redis must be running for login to work: `docker compose up -d` in the parent folder
-(`~/dev/notinha/`), then start `notinha_api` (see its README).
+[![CI](https://github.com/tcunha2004/notinha_fe/actions/workflows/ci.yml/badge.svg)](https://github.com/tcunha2004/notinha_fe/actions/workflows/ci.yml)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+
+[Live app](https://notinhapp.com.br) · [Backend repository](https://github.com/tcunha2004/notinha_api) · [Quick start](#quick-start)
+
+<br>
+
+<img src="docs/screenshots/home.jpg" alt="Home screen with the month's spending and the smart list card" width="23%">
+<img src="docs/screenshots/smart-list.jpg" alt="Smart shopping list with the cheapest store" width="23%">
+<img src="docs/screenshots/purchase.jpg" alt="Purchase detail with every line item" width="23%">
+<img src="docs/screenshots/categories.jpg" alt="Spending by category over the last six months" width="23%">
+
+<sub>Screenshots use sample data. The app's interface is in Brazilian Portuguese.</sub>
+
+</div>
+
+---
+
+Notinha reads Brazilian supermarket and pharmacy receipts (NFC-e) from a photo and keeps your purchase and price
+history. This repository is the web app; the AI reading pipeline and data live in
+[notinha_api](https://github.com/tcunha2004/notinha_api).
+
+## Features
+
+- **Snap and send** — in-app camera on phones, file picker on desktop, with live reading progress and cancel.
+- **Review and fix** — correct totals and line items, or re-send a better photo of the same receipt.
+- **Spending insights** — monthly total, purchases by month and six months of spending by category.
+- **Price history** — how each product's price changes between purchases and brands.
+- **Lista Inteligente** — what you are likely running out of, and which store is cheapest for it.
+- **Works inside the market** — an offline app shell keeps the shopping list usable without signal.
+- **Light and dark themes**, responsive from phone to desktop.
+
+## Tech stack
+
+| Area    | Tools                                                                 |
+| ------- | --------------------------------------------------------------------- |
+| App     | React 19, TypeScript (strict), React Router (data router), Vite       |
+| UI      | Tailwind CSS 4 with custom design tokens, lucide-react, Archivo font  |
+| Offline | Hand-written service worker, no extra dependency                      |
+| Auth    | Google Identity Services + `HttpOnly` session cookie from the API     |
+| Quality | Vitest, Testing Library, ESLint, Prettier, GitHub Actions             |
+
+## Quick start
+
+**Prerequisites:** Node.js (LTS), [pnpm](https://pnpm.io), a Google OAuth client ID with
+`http://localhost:5173` as an authorized JavaScript origin, and
+[notinha_api](https://github.com/tcunha2004/notinha_api#quick-start) running locally with `COOKIE_SECURE=false`.
 
 ```bash
+git clone https://github.com/tcunha2004/notinha_fe.git
+cd notinha_fe
 pnpm install
-cp .env.example .env   # fill VITE_GOOGLE_CLIENT_ID (same client ID as the API's GOOGLE_CLIENT_ID)
-pnpm dev          # http://localhost:5173 (also forwards /api to the API, see below)
-pnpm lint         # ESLint
-pnpm typecheck    # tsc --noEmit (strict)
-pnpm test         # Vitest: route smoke tests + money/formatting checks
-pnpm build        # production build in dist/
+cp .env.example .env   # fill VITE_GOOGLE_CLIENT_ID (same ID as the API's GOOGLE_CLIENT_ID)
+pnpm dev               # http://localhost:5173
 ```
 
-The API must run with `COOKIE_SECURE=false` locally (plain http); see the API's `.env.example`.
+| Variable                | Required | Description                                                       |
+| ----------------------- | -------- | ----------------------------------------------------------------- |
+| `VITE_GOOGLE_CLIENT_ID` | yes      | Google OAuth client ID                                            |
+| `API_PROXY_TARGET`      | no       | Where dev/preview forward `/api` (default `http://localhost:8000`) |
 
-## API access: same-origin `/api` proxy
+| Script           | What it does                  |
+| ---------------- | ----------------------------- |
+| `pnpm dev`       | Dev server with the API proxy |
+| `pnpm test`      | Vitest                        |
+| `pnpm lint`      | ESLint                        |
+| `pnpm typecheck` | `tsc --noEmit`                |
+| `pnpm format`    | Prettier                      |
+| `pnpm build`     | Production build in `dist/`   |
+| `pnpm preview`   | Serve the build locally       |
 
-The browser never talks to the API's own address. Every call goes to **this app's origin under `/api`**
-(`API_BASE` in `src/services/api.ts`), and the host forwards `/api/*` to the API **without** the `/api`
-prefix (`/api/auth/me` becomes `/auth/me`). That makes the `session` cookie first-party, so
-`SameSite=Lax` works with the frontend and the API on different domains, and the API needs no CORS.
-The API's origin must stay out of the browser: don't put it in any frontend env var or URL.
+## Architecture
 
-- **Dev and `pnpm preview`:** `vite.config.ts` does this for you. It forwards to
-  `http://localhost:8000`; set `API_PROXY_TARGET` in `.env` to use another API.
-- **Production:** the host must do the same. There is no host config in this repo yet, so paste one of
-  these in the repo root, replacing `https://API_HOST` with the API's real origin (no trailing slash).
-  Keep the SPA fallback after the `/api` rule.
+### Same-origin `/api` proxy
 
-Vercel (`vercel.json`):
+The browser never calls the API's own address. Every request goes to this app's origin under `/api` (`API_BASE` in
+`src/services/api.ts`) and the host forwards it **without** the prefix (`/api/auth/me` → `/auth/me`). The session
+cookie stays first-party (`SameSite=Lax`) and the API needs no CORS. In dev and preview, `vite.config.ts` does the
+forwarding.
 
-```json
-{
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "https://API_HOST/:path*" },
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
-}
-```
+### Sending a receipt
 
-Netlify (`netlify.toml`):
+Reading takes tens of seconds, so no request waits for the AI: `POST /invoice/upload_invoice` answers 202 with a
+job id, the Processing screen polls `GET /invoice/jobs/{id}` every 1.5 s (up to 5 minutes), and Cancelar calls
+`POST /invoice/jobs/{id}/cancel`. The photo (JPG/PNG, up to 10 MB) is sent as is, so the host's request-size limit
+must allow it.
 
-```toml
-[[redirects]]
-  from = "/api/*"
-  to = "https://API_HOST/:splat"
-  status = 200
-  force = true
+### Offline app shell
 
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
-```
-
-Netlify (`public/_redirects`, alternative to the TOML):
-
-```
-/api/*  https://API_HOST/:splat  200!
-/*      /index.html              200
-```
-
-Proxies cut slow requests (a few tens of seconds, depending on the host and plan), so no request here waits
-for the AI. Sending a receipt is a short `POST /invoice/upload_invoice` that answers 202 with a job id; the
-Processing screen then polls `GET /invoice/jobs/{id}` every 1.5 s (real steps, up to 5 minutes), and Cancelar
-calls `POST /invoice/jobs/{id}/cancel`. The API must run on a host that keeps working after it has answered (see
-the API README).
-
-The photo travels in that one `POST` (up to 10 MB, checked in `Scan`), so also check the host's proxy
-request-size limit when choosing it. The photo is **not** shrunk in the browser: the original is what is stored
-and shown later, and the hosts are not chosen yet. If the host refuses the size (413), the screen says the photo
-is too big and offers another one; lower the 10 MB limit or add a resize step if that happens in practice.
-
-## Offline app shell (service worker)
+<details>
+<summary>How the service worker behaves</summary>
 
 `src/sw/sw.ts` is built into `dist/sw.js` by the `serviceWorker` plugin in `vite.config.ts` and registered by
 `src/main.tsx` **only in production builds** (no dependency, nothing runs in `pnpm dev`). So the app opens without
@@ -99,43 +114,54 @@ signal, e.g. to use the Lista Inteligente inside the market:
 - Without network, the session check falls back to the last user the API confirmed (`notinha:user` in
   localStorage, removed on a 401 or on logout). The API still decides on every request. The Lista Inteligente
   renders from its saved copy; the other tabs say there is no connection.
-- Hosting: serve `/sw.js` from the site root as a file (static files must win over the SPA fallback), and don't
-  cache it for long (the default `no-cache`-style behavior of Vercel and Netlify is right).
 
-Stack: React 19, TypeScript (strict), Vite, React Router (data router), Tailwind CSS v4, lucide-react.
-
-## Structure
-
-```
-src/
-  app/          router.tsx (routes), loaders.ts (route data), AppShell (tab bar / sidebar)
-  pages/        one component per screen (Home, Scan, Processing, Review, EditItemSheet, Purchases, PurchaseDetail)
-  components/
-    ui/         generic iOS-style primitives (GlassButton, Button, Card, ListRow, Sheet, SegmentedControl…)
-    domain/     Notinha-specific pieces (PurchaseRow, ItemRow, SummaryCard, MockReceipt, TabBar, Sidebar…)
-  services/     data access (mocked today, API tomorrow)
-  mocks/        mock purchases
-  types/        API types (snake_case, mirroring the backend schema)
-  lib/          formatting (pt-BR currency/dates), money math in cents, cn()
-  styles/       Tailwind + design tokens (@theme) + glass utilities
-```
+</details>
 
 ## Routes
 
-| Route                                 | Screen                                              |
-| ------------------------------------- | --------------------------------------------------- |
-| `/login`                              | Entrar com Google (redirects to `/` when logged in) |
-| `/`                                   | Início                                              |
-| `/scan`                               | Enviar nota (camera; drag-and-drop on desktop)      |
-| `/scan/processing`                    | Lendo a nota (auto-advances after 2.5s)             |
-| `/purchases/:id/review`               | Nota lida                                           |
-| `/purchases/:id/review/items/:itemId` | Editar item (sheet over the review)                 |
-| `/purchases`                          | Compras                                             |
-| `/purchases/:id`                      | Detalhe da compra (items also open the edit sheet)  |
+| Route                    | Screen                                                                 |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `/login`                 | Sign in with Google                                                    |
+| `/`                      | Início (home)                                                          |
+| `/scan`                  | Enviar nota (camera)                                                   |
+| `/scan/processing`       | Reading progress                                                       |
+| `/purchases`             | Compras                                                                |
+| `/purchases/:id`         | Purchase detail; sheets at `items/:itemId`, `total` and `delete`       |
+| `/purchases/:id/review`  | Review of a just-read receipt, with the same sheets                    |
+| `/products`              | Produtos; `/products/:productKey` opens the price history              |
+| `/categories`            | Spending by category                                                   |
+| `/smart-list`            | Lista Inteligente                                                      |
+| `/privacidade`, `/termos` | Public privacy policy and terms of use                                |
 
-`/scan` opened with `state.reread` (`{ id, label }`, set by "Ler a nota de novo" on the purchase detail) shows which
-purchase is being read again and sends the photo with `replace_purchase_id`: the API replaces that purchase if the
-read succeeds. Scan and Processing replace their history entries then, so Back never lands on the replaced purchase.
+## Project structure
+
+```
+src/
+  app/          router, route loaders and actions, AppShell (tab bar / sidebar)
+  pages/        one component per screen and sheet
+  components/
+    ui/         generic primitives (Button, Card, Sheet, TopBar…)
+    domain/     Notinha pieces (PurchaseRow, ItemRow, SmartListCard, TabBar…)
+  services/     API access
+  lib/          pt-BR formatting, money math in cents, categories, smart list helpers
+  styles/       Tailwind and design tokens (@theme)
+  sw/           service worker
+  types/        API types (snake_case, mirroring the backend)
+  mocks/        test fixtures
+```
+
+## Deployment
+
+`pnpm build` produces a static site in `dist/`. The host must:
+
+1. forward `/api/*` to the API without the prefix;
+2. fall back to `index.html` for unknown paths, with static files (including `/sw.js`) taking priority;
+3. not cache `index.html` and `sw.js` for long;
+4. accept uploads of up to 10 MB.
+
+Production runs on [Caddy](https://caddyserver.com); the full setup is in
+[`notinha_api/deploy`](https://github.com/tcunha2004/notinha_api/tree/master/deploy): copy `dist/` into `deploy/site/`
+on the server.
 
 ## Design notes
 
@@ -149,3 +175,9 @@ read succeeds. Scan and Processing replace their history entries then, so Back n
 - Breakpoints: < 768px phone layout (matches Figma), 768px+ centered 640px column, 1024px+ glass sidebar,
   two-column detail/review and a centered edit dialog.
 - TypeScript is pinned to 6.0: `typescript-eslint` doesn't support the TS 7 native compiler yet.
+
+## Credits
+
+Category photos from [Unsplash](https://unsplash.com/license) ([sources](public/categories/photos/CREDITS.md)),
+category icons from Noto Emoji ([Apache 2.0](public/categories/LICENSE)) and the Archivo font under the
+[SIL OFL](public/fonts/OFL.txt).
