@@ -95,12 +95,10 @@ export function Login() {
               )
             )}
           </div>
-          <Link
-            to="/privacidade"
-            className="self-center texto-legenda text-sobre-marca-secundario underline underline-offset-2"
-          >
-            Política de Privacidade
-          </Link>
+          <nav className="flex justify-center gap-4 text-[13px] leading-4 text-sobre-marca-secundario *:underline *:underline-offset-2">
+            <Link to="/termos">Termos de Uso</Link>
+            <Link to="/privacidade">Política de Privacidade</Link>
+          </nav>
         </div>
       </div>
     </main>

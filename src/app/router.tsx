@@ -13,6 +13,7 @@ import { PurchaseDetail } from '../pages/PurchaseDetail';
 import { Purchases } from '../pages/Purchases';
 import { Review } from '../pages/Review';
 import { Scan } from '../pages/Scan';
+import { Terms } from '../pages/Terms';
 import { SmartList } from '../pages/SmartList';
 import { TotalSheet } from '../pages/TotalSheet';
 import { AppShell } from './AppShell';
@@ -58,6 +59,7 @@ export const routes: RouteObject[] = [
       { path: 'login', loader: loginLoader, element: <Login /> },
       // Public, no session check: Google's consent screen links here.
       { path: 'privacidade', element: <Privacy /> },
+      { path: 'termos', element: <Terms /> },
       { path: 'logout', loader: () => redirect('/'), action: logoutAction },
       {
         id: 'auth',
