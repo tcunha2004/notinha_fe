@@ -697,6 +697,17 @@ describe('reading a receipt again', () => {
     );
   });
 
+  it('a read again past the daily limit keeps the original and leads back to it', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new ApiError(429));
+    openDetail();
+    await reread();
+    await pick();
+    await screen.findByRole('heading', { level: 1, name: 'Você chegou ao seu limite diário' });
+    expect(screen.getByRole('alert')).toHaveTextContent('A compra original continua como estava');
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar para a compra' }));
+    expect(await screen.findByRole('heading', { level: 1, name: STORE })).toBeInTheDocument();
+  });
+
   it('Back after Cancelar does not start the replacing upload again', async () => {
     reading();
     vi.mocked(cancelUpload).mockResolvedValue({ status: 'cancelled', step: 'extract' });
@@ -983,6 +994,24 @@ describe('sending a receipt', () => {
     await screen.findByRole('heading', { level: 1, name: title });
     expect(screen.getByRole('button', { name: action })).toBeInTheDocument();
     expect(screen.getByRole('alert')).not.toHaveTextContent(/conexão/);
+  });
+
+  // Not a failure: a pause until tomorrow. No count, and no "Tentar de novo" that would hit it again.
+  it('the daily limit says so plainly, without a number, and only offers to go back', async () => {
+    vi.mocked(watchUpload).mockRejectedValue(new ApiError(429));
+    processing();
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: 'Você chegou ao seu limite diário',
+    });
+    expect(heading).toHaveFocus();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('envie amanhã');
+    expect(alert).not.toHaveTextContent(/\d/);
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('link', { name: 'Voltar para o início' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument();
   });
 
   it('only a network failure says to check the connection, and resends the same photo', async () => {

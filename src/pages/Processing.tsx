@@ -1,4 +1,4 @@
-import { RefreshCw, TriangleAlert } from 'lucide-react';
+import { CalendarClock, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { checkImage, useReceiptPicker } from '../components/domain/ReceiptPicker';
@@ -21,7 +21,9 @@ const SLOW_MS = 10_000;
  *  'lost' = the API forgot the job (it restarted, or it expired). 'timeout' = it took too long.
  *  'toobig' = the photo is over 10 MB (checked here, or refused by the host).
  *  'format' = the file picked is not a JPG/PNG photo (checked here, nothing was sent).
- *  'network' = the request never got an answer: the photo is fine, so we offer to resend the same one. */
+ *  'network' = the request never got an answer: the photo is fine, so we offer to resend the same one.
+ *  'limit' = the daily upload limit is reached (429). Not a failure: a pause until tomorrow, so it says
+ *  no count, offers no retry (it would hit the limit again) and drops the warning look. */
 type Problem = keyof typeof problems;
 type Phase = 'reading' | Problem;
 
@@ -66,6 +68,10 @@ const problems = {
     title: 'Não deu pra enviar agora',
     text: 'Confira sua conexão. Sua foto não foi perdida.',
   },
+  limit: {
+    title: 'Você chegou ao seu limite diário',
+    text: 'Guarde a nota e envie amanhã. Nada foi salvo.',
+  },
 };
 
 /** The problem to show for whatever `watchUpload` rejected with; undefined = the session ended. */
@@ -75,6 +81,7 @@ function problemOf(error: unknown): Problem | undefined {
   if (error instanceof ApiError) {
     if (error.status === 401) return undefined;
     if (error.status === 413) return 'toobig';
+    if (error.status === 429) return 'limit';
     return error.status === 503 ? 'unavailable' : 'unexpected';
   }
   return 'unexpected';
@@ -302,13 +309,20 @@ function Reading() {
   }
 
   const problem = problems[phase];
+  const limit = phase === 'limit';
   return (
     <main className={`${shell} animate-surgir`}>
       <div className="page-container flex flex-1 flex-col px-5">
         <div role="alert" className="flex flex-1 flex-col justify-center gap-2 py-10">
-          <span className="mb-4 grid size-14 place-items-center rounded-full bg-atencao-fundo text-atencao-texto">
-            <TriangleAlert aria-hidden size={28} />
-          </span>
+          {limit ? (
+            <span className="mb-4 grid size-14 place-items-center rounded-full bg-superficie text-marca-texto">
+              <CalendarClock aria-hidden size={28} />
+            </span>
+          ) : (
+            <span className="mb-4 grid size-14 place-items-center rounded-full bg-atencao-fundo text-atencao-texto">
+              <TriangleAlert aria-hidden size={28} />
+            </span>
+          )}
           <h1 ref={headingRef} tabIndex={-1} className="texto-titulo-1 outline-none">
             {problem.title}
           </h1>
@@ -321,7 +335,7 @@ function Reading() {
         </div>
 
         <div className="flex flex-col gap-3">
-          {phase === 'unreadable' || phase === 'toobig' || phase === 'format' ? (
+          {limit ? null : phase === 'unreadable' || phase === 'toobig' || phase === 'format' ? (
             <Button onClick={newPhoto}>Tirar outra foto</Button>
           ) : phase === 'invalid' ? (
             <Button onClick={newPhoto}>Enviar outra nota</Button>
@@ -330,13 +344,17 @@ function Reading() {
           ) : (
             <Button onClick={retry}>Tentar de novo</Button>
           )}
+          {/* With nothing to try again, going back becomes the screen's action. */}
           {reread ? (
             // Replaces this screen: Back would run the replacing upload again.
-            <Button variant="secundario" onClick={() => void navigate(original, { replace: true })}>
+            <Button
+              variant={limit ? 'principal' : 'secundario'}
+              onClick={() => void navigate(original, { replace: true })}
+            >
               Voltar para a compra
             </Button>
           ) : (
-            <Button variant="secundario" to="/">
+            <Button variant={limit ? 'principal' : 'secundario'} to="/">
               Voltar para o início
             </Button>
           )}
