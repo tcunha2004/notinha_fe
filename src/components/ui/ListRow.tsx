@@ -38,8 +38,9 @@ export function ListRow({
         {subtitle && (
           <span
             className={cn(
-              'truncate texto-legenda tabular-nums',
-              alert ? 'text-atencao-700' : 'text-texto-secundario',
+              // Two lines before cutting: the end may be the discount or "confira o valor".
+              'line-clamp-2 texto-legenda text-pretty tabular-nums',
+              alert ? 'text-atencao-texto' : 'text-texto-secundario',
             )}
           >
             {subtitle}
@@ -52,7 +53,7 @@ export function ListRow({
   const classes = cn(
     'flex items-center',
     density === 'compra' ? 'min-h-18 gap-3.5 py-3' : 'min-h-16 gap-3 py-3.5',
-    alert ? 'rounded-md bg-atencao-50 px-3 text-tinta' : 'px-5',
+    alert ? 'rounded-md bg-atencao-fundo px-3' : 'px-5',
     to && 'transition-colors focus-visible:-outline-offset-2',
     to && !alert && 'hover:bg-superficie active:bg-superficie',
   );

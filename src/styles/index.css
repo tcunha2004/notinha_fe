@@ -55,6 +55,9 @@
   /* Shelf price tag (Produtos): a quiet green band with deep-green numbers. */
   --color-etiqueta: #e7faef;
   --color-sobre-etiqueta: #003d1e;
+  /* Attention (an item to check, a sum that doesn't add up): cream in light, deep amber in dark. */
+  --color-atencao-fundo: #fff1d6;
+  --color-atencao-texto: #8a4b00;
 
   --font-sans: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -125,6 +128,8 @@
     --color-preco-desce: #2bd97a;
     --color-etiqueta: #0c2618;
     --color-sobre-etiqueta: #2bd97a;
+    --color-atencao-fundo: #2e2109;
+    --color-atencao-texto: #ffb224;
     --color-categoria-1: #ff6369;
     --color-categoria-2: #3dd68c;
     --color-categoria-3: #52a9ff;

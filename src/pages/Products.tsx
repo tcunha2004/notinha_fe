@@ -8,7 +8,8 @@ import { Price } from '../components/domain/Price';
 import { PriceTrend } from '../components/domain/PriceTrend';
 import { PurchasesOffline } from '../components/domain/PurchasesOffline';
 import { Button } from '../components/ui/Button';
-import { cn } from '../lib/cn';
+import { FilterChip } from '../components/ui/FilterChip';
+import { Tip } from '../components/ui/Tip';
 import {
   brandName,
   foldText,
@@ -94,20 +95,15 @@ function ProductsGrid({ purchases }: { purchases: Purchase[] }) {
             className="-mx-5 -my-1 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none]"
           >
             {brands.map((b) => (
-              <button
+              <FilterChip
                 key={b.name}
-                type="button"
-                aria-label={b.name}
-                title={b.name}
-                aria-pressed={brand === b.name}
+                pressed={brand === b.name}
                 onClick={() => setBrand(brand === b.name ? null : b.name)}
-                className={cn(
-                  'pressable shrink-0 rounded-full',
-                  brand === b.name && 'ring-2 ring-texto ring-offset-2 ring-offset-fundo',
-                )}
+                // The logo when there is one; the name always (initials alone read as noise).
+                leading={b.logo && <BrandMark brand={b.name} logo={b.logo} size="sm" />}
               >
-                <BrandMark brand={b.name} logo={b.logo} size="ml" />
-              </button>
+                {b.name}
+              </FilterChip>
             ))}
           </div>
         )}
@@ -130,11 +126,16 @@ function ProductsGrid({ purchases }: { purchases: Purchase[] }) {
           Nenhum produto com “{query.trim()}”{brand && ` de ${brand}`}.
         </p>
       ) : (
-        <ul aria-label="Produtos" className="mt-5 grid grid-cols-2 gap-3 px-5 sm:grid-cols-3">
-          {shown.map((group) => (
-            <ProductCard key={group.key} group={group} />
-          ))}
-        </ul>
+        <>
+          <Tip id="produtos" title="Toque num produto" className="mx-5 mt-5">
+            Você vê quanto ele custou em cada compra, se o preço subiu ou caiu, e compara as marcas.
+          </Tip>
+          <ul aria-label="Produtos" className="mt-5 grid grid-cols-2 gap-3 px-5 sm:grid-cols-3">
+            {shown.map((group) => (
+              <ProductCard key={group.key} group={group} />
+            ))}
+          </ul>
+        </>
       )}
 
       {/* The detail sheet (products/:productKey) opens over the grid. */}
@@ -160,27 +161,21 @@ function ProductCard({ group }: { group: ProductGroup }) {
         className="flex h-full flex-col overflow-hidden rounded-lg border border-linha bg-superficie-elevada transition-[translate,scale,box-shadow,border-color] duration-200 ease-padrao hover:-translate-y-0.5 hover:border-transparent hover:shadow-[0_12px_28px_-16px_rgb(11_11_12/0.4)] active:translate-y-0 active:scale-[0.97]"
       >
         <span className="flex-1 px-4 pt-3.5 pb-3">
-          {/* Floated, so a long name wraps under it instead of losing a column to it. */}
-          {/* Decorative here: floated first, it would be read before the name. The band reads it. */}
-          <PriceTrend
-            item={latest.item}
-            perUnit={false}
-            decorative
-            className="float-right mt-[3px] ml-2"
-          />
           <span className="texto-corpo-forte">{name}</span>
           {size && (
             <span className="mt-1 block truncate texto-legenda text-texto-secundario">{size}</span>
           )}
         </span>
         <span
-          className="border-t border-dashed border-sobre-etiqueta/25 bg-etiqueta px-4 pt-2.5 pb-3 text-sobre-etiqueta"
+          className="flex flex-wrap items-baseline justify-between gap-x-2 border-t border-dashed border-sobre-etiqueta/25 bg-etiqueta px-4 pt-2.5 pb-3 text-sobre-etiqueta"
           title={variants.length > 1 ? `Último preço: ${latestBrand}` : undefined}
         >
           <span className="sr-only">
             Último preço{variants.length > 1 && ` (${latestBrand})`}:{' '}
           </span>
           <Price value={latest.item.unit_price} unit={latest.item.unit} />
+          {/* Decorative: the sentence below reads it, after the price. */}
+          <PriceTrend item={latest.item} perUnit={false} decorative />
           {trendSentence(latest.item) && (
             <span className="sr-only">, {trendSentence(latest.item)}</span>
           )}

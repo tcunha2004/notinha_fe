@@ -179,5 +179,4 @@ on the server.
 ## Credits
 
 Category photos from [Unsplash](https://unsplash.com/license) ([sources](public/categories/photos/CREDITS.md)),
-category icons from Noto Emoji ([Apache 2.0](public/categories/LICENSE)) and the Archivo font under the
-[SIL OFL](public/fonts/OFL.txt).
+icons from [Lucide](https://lucide.dev) (ISC) and the Archivo font under the [SIL OFL](public/fonts/OFL.txt).

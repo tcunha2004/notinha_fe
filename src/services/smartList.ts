@@ -45,7 +45,9 @@ const TIMEOUT_MS = 8000;
 
 /** The response, or the network error. */
 const attempt = (path: string, init?: RequestInit) =>
-  request(path, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch((error: Error) => error);
+  request(path, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(
+    (error: Error) => error,
+  );
 
 /** No network, or the API is down: worth trying again later. */
 const unreachable = (response: Response | Error): response is Error =>

@@ -31,8 +31,9 @@ export function ReceiptActions({
     <div className={cn('flex justify-center flex-wrap gap-2', className)}>
       <Button variant={variant} size="medio" href={photoUrl(purchase.id)}>
         <Image aria-hidden size={18} />
-        Ver foto da nota
-        <span className="sr-only">(abre em nova aba)</span>
+        Ver foto{' '}
+        {/* The space sits outside: a leading space inside it can be dropped from the name. */}
+        <span className="sr-only">da nota (abre em nova aba)</span>
       </Button>
       <Button variant={variant} size="medio" onClick={resend}>
         <RefreshCw aria-hidden size={18} />

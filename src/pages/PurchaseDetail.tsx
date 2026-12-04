@@ -11,7 +11,13 @@ import { Notice } from '../components/ui/Notice';
 import { TopBar } from '../components/ui/TopBar';
 import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { formatCurrency } from '../lib/format';
-import { categoryRing, getTotals, purchaseSubtitle, storeName } from '../lib/purchase';
+import {
+  categoryRing,
+  categoryTotals,
+  getTotals,
+  purchaseSubtitle,
+  storeName,
+} from '../lib/purchase';
 import type { Purchase } from '../types';
 
 /** The notice's title says what; its text says what to do. */
@@ -32,6 +38,8 @@ export function PurchaseDetail() {
   const purchase = usePurchase();
   const needsReview = purchase.status === 'needs_review';
   const [top] = categoryRing([purchase]);
+  // "Mais gasto" only when it's true: not when uncategorized items (OUTROS, listed last) outweigh it.
+  const biggest = Math.max(...categoryTotals([purchase]).map((t) => t.total));
 
   return (
     <main className="page-container flex min-h-dvh flex-col pt-[max(12px,env(safe-area-inset-top))] animate-tela">
@@ -46,7 +54,8 @@ export function PurchaseDetail() {
           photo={categoryPhotoUrl(top?.category ?? 'OUTROS')}
           chip={
             top &&
-            top.category !== 'OUTROS' && (
+            top.category !== 'OUTROS' &&
+            top.total >= biggest && (
               <>
                 Mais gasto: {categoryLabel(top.category)} ·{' '}
                 <span className="tabular-nums">{formatCurrency(top.total)}</span>

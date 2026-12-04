@@ -1,5 +1,11 @@
 import type { ItemCategory, Product, Purchase, PurchaseItem } from '../types';
-import { formatCurrency, formatPackage, formatPurchaseDate, formatUnit } from './format';
+import {
+  formatCurrency,
+  formatPackage,
+  formatPayment,
+  formatPurchaseDate,
+  formatUnit,
+} from './format';
 
 /** Sums money in integer cents to dodge floating-point drift. */
 export function sumAmounts(values: number[]) {
@@ -105,9 +111,12 @@ export const itemTitle = (item: PurchaseItem) => sentenceCase(itemLabel(item));
 /** The CNPJ may be unreadable, and then there's no store at all. */
 export const storeName = (purchase: Purchase) => purchase.store?.name ?? 'Loja não identificada';
 
-/** "Hoje, 18:42 · CRÉDITO" (payment left out when it wasn't read). */
+/** "Hoje, 18:42 · Crédito" (payment left out when it wasn't read). */
 export const purchaseSubtitle = (purchase: Purchase) =>
-  [formatPurchaseDate(purchase.purchased_at, { withTime: true }), purchase.payment_method]
+  [
+    formatPurchaseDate(purchase.purchased_at, { withTime: true }),
+    purchase.payment_method && formatPayment(purchase.payment_method),
+  ]
     .filter(Boolean)
     .join(' · ');
 
@@ -329,6 +338,32 @@ export function categoryHistory(
       total: sumAmounts(items.map((item) => item.total_amount)),
     };
   });
+}
+
+export interface EntryGroup {
+  key: string;
+  /** Newest first. */
+  entries: [ProductEntry, ...ProductEntry[]];
+  total: number;
+}
+
+/** Lines of the same product together (five buys of one sauce read as one row), biggest spend
+ *  first. Unidentified items group by their name. */
+export function groupEntries(entries: ProductEntry[]): EntryGroup[] {
+  const groups = new Map<string, ProductEntry[]>();
+  for (const entry of entries) {
+    const key = entry.item.product?.id ?? itemTitle(entry.item);
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
+  }
+  return [...groups]
+    .map(([key, list]) => ({
+      key,
+      entries: list.sort((a, b) =>
+        b.purchase.purchased_at.localeCompare(a.purchase.purchased_at),
+      ) as EntryGroup['entries'],
+      total: sumAmounts(list.map((e) => e.item.total_amount)),
+    }))
+    .sort((a, b) => b.total - a.total);
 }
 
 /** The lines that add up to a category's month in `categoryHistory`: biggest spend first. */

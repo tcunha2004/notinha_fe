@@ -251,7 +251,9 @@ function ItemForm({ item, onClose }: { item?: PurchaseItem; onClose: () => void 
               </div>
             ) : (
               <Button
-                variant="perigoSecundario"
+                variant="perigoTexto"
+                size="medio"
+                className="self-center"
                 disabled={saving}
                 onClick={() => setConfirmingRemove(true)}
               >

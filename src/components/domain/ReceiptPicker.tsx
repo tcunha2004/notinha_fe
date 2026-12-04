@@ -55,7 +55,7 @@ const tips: { icon: LucideIcon; title: string; text: string }[] = [
 const corner = 'absolute size-6 border-marca';
 
 /** The camera's green brackets around a sample receipt: what a good photo looks like. */
-function Example() {
+export function ReceiptExample() {
   return (
     <div
       aria-hidden
@@ -85,7 +85,7 @@ function PhotoTips({
     <Sheet labelledBy={titleId} onClose={onClose}>
       <div className="pt-2 pb-[max(24px,env(safe-area-inset-bottom))] lg:pt-5 lg:pb-6">
         <SheetHeader titleId={titleId} title="Como fotografar a nota" onClose={onClose} />
-        <Example />
+        <ReceiptExample />
         <ol className="mt-5 flex flex-col gap-4 px-5">
           {tips.map(({ icon: Icon, title, text }) => (
             <li key={title} className="flex items-center gap-3.5">

@@ -64,8 +64,8 @@ export function ItemRow({ item, to }: { item: PurchaseItem; to?: string }) {
             <span
               className={cn(
                 'texto-legenda font-normal',
-                // A flagged row is light yellow in both themes: keep its own ink.
-                item.flagged ? 'text-atencao-700' : 'text-texto-secundario',
+                // A flagged row has its own ink.
+                item.flagged ? 'text-atencao-texto' : 'text-texto-secundario',
               )}
             >
               · {item.product.brand}
@@ -77,7 +77,7 @@ export function ItemRow({ item, to }: { item: PurchaseItem; to?: string }) {
       trailing={
         <>
           {item.flagged && (
-            <TriangleAlert aria-hidden size={18} className="shrink-0 text-atencao-700" />
+            <TriangleAlert aria-hidden size={18} className="shrink-0 text-atencao-texto" />
           )}
           <span className="flex flex-col items-end gap-0.5">
             <span className="texto-corpo-forte whitespace-nowrap tabular-nums">

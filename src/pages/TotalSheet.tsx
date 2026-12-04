@@ -1,7 +1,8 @@
-import { LoaderCircle } from 'lucide-react';
+import { Check, LoaderCircle } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useFetcher, useNavigate } from 'react-router';
 import { usePurchase, type totalAction } from '../app/loaders';
+import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { SaveError, Sheet, SheetHeader } from '../components/ui/Sheet';
 import { TextField } from '../components/ui/TextField';
@@ -83,9 +84,14 @@ export function TotalSheet() {
             <SaveError>Não foi possível salvar. Confira sua conexão e tente de novo.</SaveError>
           ) : (
             <p aria-live="polite" className="texto-legenda text-texto-secundario">
-              {total.trim() && matches
-                ? 'Confere com a soma dos itens.'
-                : 'Ao salvar, a gente confere de novo se a soma bate com o total da nota.'}
+              {total.trim() && matches ? (
+                <Badge tone="confirmacao">
+                  <Check aria-hidden size={16} strokeWidth={2.5} />
+                  Confere com a soma dos itens
+                </Badge>
+              ) : (
+                'Ao salvar, a gente confere de novo se a soma bate com o total da nota.'
+              )}
             </p>
           )}
 

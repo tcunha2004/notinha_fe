@@ -19,6 +19,8 @@ const variants = {
   perigo: 'bg-erro-700 text-branco',
   /** Offers it: quieter, so it isn't tapped by accident. */
   perigoSecundario: 'bg-superficie text-erro-700',
+  /** Offers it under the main action: text only, the quietest. */
+  perigoTexto: 'text-erro-700 hover:bg-superficie',
 };
 
 const sizes = {

@@ -1,16 +1,16 @@
 import { ChevronLeft } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { usePurchases } from '../app/loaders';
-import { CategoryIcon } from '../components/domain/CategoryIcon';
 import { MonthChange } from '../components/domain/MonthChange';
 import { PurchasesOffline } from '../components/domain/PurchasesOffline';
 import { Amount } from '../components/ui/Amount';
 import { BlurCard } from '../components/ui/BlurCard';
 import { Button } from '../components/ui/Button';
+import { FilterChip } from '../components/ui/FilterChip';
 import { IconButton } from '../components/ui/IconButton';
 import { ListRow } from '../components/ui/ListRow';
 import { TopBar } from '../components/ui/TopBar';
-import { CATEGORY_LIST, categoryLabel, categoryPhotoUrl } from '../lib/categories';
+import { CATEGORIES, CATEGORY_LIST, categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { cn } from '../lib/cn';
 import {
   formatCurrency,
@@ -27,6 +27,7 @@ import {
   categoryRing,
   categoryTotals,
   groupByMonth,
+  groupEntries,
   itemTitle,
   storeName,
   type MonthTotal,
@@ -71,28 +72,29 @@ function CategoriesScreen({ purchases }: { purchases: Purchase[] }) {
             aria-label="Filtrar por categoria"
             className="mt-3 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none]"
           >
-            {filters.map(({ category }) => (
-              <button
-                key={category}
-                type="button"
-                aria-label={categoryLabel(category)}
-                title={categoryLabel(category)}
-                aria-pressed={selected === category}
-                onClick={() =>
-                  setParams(
-                    { c: category },
-                    // The purchases are already here: don't run the loaders again for a filter.
-                    { replace: true, preventScrollReset: true, defaultShouldRevalidate: false },
-                  )
-                }
-                className={cn(
-                  'pressable shrink-0 rounded-full',
-                  selected === category && 'ring-2 ring-texto ring-offset-2 ring-offset-fundo',
-                )}
-              >
-                <CategoryIcon category={category} size="md" />
-              </button>
-            ))}
+            {filters.map(({ category }) => {
+              const Glyph = CATEGORIES[category].glyph;
+              return (
+                <FilterChip
+                  key={category}
+                  pressed={selected === category}
+                  onClick={() =>
+                    setParams(
+                      { c: category },
+                      // The purchases are already here: don't run the loaders again for a filter.
+                      { replace: true, preventScrollReset: true, defaultShouldRevalidate: false },
+                    )
+                  }
+                  leading={
+                    <span aria-hidden className="grid size-8 place-items-center">
+                      <Glyph size={18} strokeWidth={2} />
+                    </span>
+                  }
+                >
+                  {categoryLabel(category)}
+                </FilterChip>
+              );
+            })}
           </div>
 
           <History
@@ -115,6 +117,13 @@ function CategoriesScreen({ purchases }: { purchases: Purchase[] }) {
       )}
     </main>
   );
+}
+
+/** "3 compras · Super Vale Verde" or "5 compras · 2 lojas". */
+function groupSubtitle(entries: ProductEntry[]) {
+  const stores = new Set(entries.map((e) => storeName(e.purchase)));
+  const [only] = stores;
+  return `${entries.length} compras · ${stores.size === 1 ? only : `${stores.size} lojas`}`;
 }
 
 function History({
@@ -151,8 +160,13 @@ function History({
         {months.map((m) => (
           <div key={m.key} className="flex min-h-0 min-w-0 flex-col items-center gap-1.5">
             <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-end gap-1">
-              <span className="texto-micro whitespace-nowrap tabular-nums">
-                {formatWholeCurrency(m.total)}
+              <span
+                className={cn(
+                  'texto-micro whitespace-nowrap tabular-nums',
+                  !m.total && 'text-texto-secundario',
+                )}
+              >
+                {m.total ? formatWholeCurrency(m.total) : '—'}
               </span>
               <span
                 className={cn(
@@ -181,28 +195,35 @@ function History({
         aria-label={`Itens em ${formatMonth(current.date)}`}
         className="mt-6 pb-[max(24px,env(safe-area-inset-bottom))]"
       >
-        {items.map(({ item, purchase }) => (
-          <ListRow
-            key={item.id}
-            title={
-              <>
-                {itemTitle(item)}
-                {item.product?.brand && ' '}
-                {item.product?.brand && (
-                  <span className="texto-legenda font-normal text-texto-secundario">
-                    · {item.product.brand}
-                  </span>
-                )}
-              </>
-            }
-            subtitle={`${storeName(purchase)} · ${formatPurchaseDate(purchase.purchased_at)} · ${formatQuantity(item.quantity, item.unit)} ${formatUnit(item.unit)}`}
-            trailing={
-              <span className="texto-corpo-forte whitespace-nowrap tabular-nums">
-                {formatCurrency(item.total_amount)}
-              </span>
-            }
-          />
-        ))}
+        {groupEntries(items).map(({ key, entries, total }) => {
+          const [{ item, purchase }] = entries;
+          return (
+            <ListRow
+              key={key}
+              title={
+                <>
+                  {itemTitle(item)}
+                  {item.product?.brand && ' '}
+                  {item.product?.brand && (
+                    <span className="texto-legenda font-normal text-texto-secundario">
+                      · {item.product.brand}
+                    </span>
+                  )}
+                </>
+              }
+              subtitle={
+                entries.length === 1
+                  ? `${storeName(purchase)} · ${formatPurchaseDate(purchase.purchased_at)} · ${formatQuantity(item.quantity, item.unit)} ${formatUnit(item.unit)}`
+                  : groupSubtitle(entries)
+              }
+              trailing={
+                <span className="texto-corpo-forte whitespace-nowrap tabular-nums">
+                  {formatCurrency(total)}
+                </span>
+              }
+            />
+          );
+        })}
       </ul>
     </>
   );

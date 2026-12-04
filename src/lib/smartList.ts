@@ -23,7 +23,12 @@ export function daysAgo(lastBought: string, today = new Date()) {
 }
 
 export const rhythmText = (item: SmartListItem, today = new Date()) =>
-  `comprado ${daysAgo(item.last_bought_at, today)} · costuma ser a cada ~${Math.round(item.interval_days)}`;
+  `comprado ${daysAgo(item.last_bought_at, today)} · costuma ser a cada ~${days(item.interval_days)}`;
+
+const days = (n: number) => {
+  const rounded = Math.round(n);
+  return `${rounded} ${rounded === 1 ? 'dia' : 'dias'}`;
+};
 
 export const typicalText = ({ typical_quantity, typical_unit }: SmartListItem) =>
   `${formatQuantity(typical_quantity, typical_unit)} ${formatUnit(typical_unit)}`;

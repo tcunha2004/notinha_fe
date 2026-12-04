@@ -44,7 +44,7 @@ export function Avatar({
       aria-hidden
       className={cn(
         base,
-        white ? 'bg-branco' : 'bg-superficie',
+        white ? 'bg-branco' : 'bg-superficie ring-1 ring-linha',
         'grid place-items-center font-bold tracking-[-0.01em] [font-stretch:112%]',
       )}
     >

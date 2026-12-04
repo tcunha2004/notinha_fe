@@ -1,14 +1,14 @@
-import { Shapes } from 'lucide-react';
-import { categoryIconUrl } from '../../lib/categories';
+import { CircleDashed } from 'lucide-react';
+import { CATEGORIES } from '../../lib/categories';
 import { cn } from '../../lib/cn';
 import type { ItemCategory } from '../../types';
 
 const sizes = {
-  sm: { circle: 'size-10', image: 24, icon: 18 },
-  md: { circle: 'size-13', image: 30, icon: 22 },
+  sm: { circle: 'size-10', icon: 19 },
+  md: { circle: 'size-13', icon: 23 },
 };
 
-/** The category's illustration in a circle; a generic icon when uncategorized. Decorative. */
+/** The category's line icon in a circle; a dashed, quieter one when uncategorized. Decorative. */
 export function CategoryIcon({
   category,
   size,
@@ -16,17 +16,18 @@ export function CategoryIcon({
   category: ItemCategory | null;
   size: keyof typeof sizes;
 }) {
-  const { circle, image, icon } = sizes[size];
+  const { circle, icon } = sizes[size];
+  const Glyph = category ? CATEGORIES[category].glyph : CircleDashed;
   return (
     <span
       aria-hidden
-      className={cn('grid shrink-0 place-items-center rounded-full bg-superficie', circle)}
-    >
-      {category ? (
-        <img src={categoryIconUrl(category)} alt="" width={image} height={image} />
-      ) : (
-        <Shapes size={icon} strokeWidth={2.25} className="text-texto-secundario" />
+      className={cn(
+        'grid shrink-0 place-items-center rounded-full bg-superficie',
+        category ? 'text-texto' : 'text-texto-secundario',
+        circle,
       )}
+    >
+      <Glyph size={icon} strokeWidth={category ? 1.9 : 1.75} />
     </span>
   );
 }

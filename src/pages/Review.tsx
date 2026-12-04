@@ -10,8 +10,10 @@ import { Button } from '../components/ui/Button';
 import { IconButton } from '../components/ui/IconButton';
 import { KeyValueList } from '../components/ui/KeyValueList';
 import { SectionHeader } from '../components/ui/SectionHeader';
+import { Tip } from '../components/ui/Tip';
 import { TopBar } from '../components/ui/TopBar';
 import { cn } from '../lib/cn';
+import { formatCurrency, formatPayment } from '../lib/format';
 import { getTotals } from '../lib/purchase';
 
 const NOT_READ = 'Não lido';
@@ -21,7 +23,8 @@ const NOT_READ = 'Não lido';
 export function Review() {
   const purchase = usePurchase();
   const ok = purchase.status === 'ok';
-  const sumMatches = getTotals(purchase).difference === 0;
+  // > 0: the items add up to less than the receipt's total.
+  const { difference } = getTotals(purchase);
   const tone = ok ? 'marca' : 'fundo';
 
   return (
@@ -47,7 +50,7 @@ export function Review() {
                   <Check aria-hidden size={30} strokeWidth={3} />
                 </span>
               ) : (
-                <span className="grid size-14 place-items-center rounded-full bg-atencao-50 text-atencao-700 animate-mola">
+                <span className="grid size-14 place-items-center rounded-full bg-atencao-fundo text-atencao-texto animate-mola">
                   <TriangleAlert aria-hidden size={28} />
                 </span>
               )
@@ -66,30 +69,42 @@ export function Review() {
           ) : (
             <Badge tone="alerta">
               <TriangleAlert aria-hidden size={16} />
-              {sumMatches
+              {/* Says by how much: the user shouldn't have to scroll to Totais to know. */}
+              {difference === 0
                 ? 'Confira os itens marcados'
-                : 'A soma dos itens não confere com o total'}
+                : difference > 0
+                  ? `Faltam ${formatCurrency(difference)} nos itens`
+                  : `Os itens passam ${formatCurrency(-difference)} do total`}
             </Badge>
           )}
         </p>
 
+        <Tip id="nota-lida" title="Confira o que foi lido" className="mx-5 mt-4">
+          A leitura é automática e pode errar: toque num item para corrigir. Os em amarelo merecem
+          atenção.
+        </Tip>
+
         <ReceiptActions purchase={purchase} variant="secundario" className="mt-4 px-5" />
 
-        <section aria-labelledby="store-title" className="mt-4">
+        {/* What there is to check (the items) first; the store's details after. */}
+        <div className="mt-2 flex flex-col gap-2">
+          <ItemsSection purchase={purchase} />
+          <TotalsCard purchase={purchase} />
+        </div>
+
+        <section aria-labelledby="store-title" className="mt-2">
           <SectionHeader id="store-title" title="Loja" />
           <KeyValueList
             rows={[
               { label: 'CNPJ', value: purchase.store?.cnpj ?? NOT_READ },
               { label: 'Endereço', value: purchase.store?.address ?? NOT_READ },
-              { label: 'Pagamento', value: purchase.payment_method ?? NOT_READ },
+              {
+                label: 'Pagamento',
+                value: purchase.payment_method ? formatPayment(purchase.payment_method) : NOT_READ,
+              },
             ]}
           />
         </section>
-
-        <div className="mt-2 flex flex-col gap-2">
-          <ItemsSection purchase={purchase} />
-          <TotalsCard purchase={purchase} />
-        </div>
 
         <div className="flex-1" />
         <StickyFooter>

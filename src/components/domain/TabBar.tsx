@@ -9,20 +9,21 @@ function Tab({ to, label, icon: Icon }: { to: string; label: string; icon: Lucid
     <NavLink
       to={to}
       end
-      aria-label={label}
       className={({ isActive }) =>
         cn(
-          'pressable grid h-12 flex-1 place-items-center rounded-full transition-colors',
+          'pressable flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors',
           isActive ? 'bg-superficie text-texto' : 'text-texto-secundario',
         )
       }
     >
-      <Icon aria-hidden size={24} strokeWidth={2} />
+      <Icon aria-hidden size={21} strokeWidth={2} />
+      {/* Named, not icon-only: a sparkle or a box says nothing to a first-timer. */}
+      <span className="texto-micro">{label}</span>
     </NavLink>
   );
 }
 
-/** Floating bar: a white pill with the tabs on the left, the green camera shortcut on the right. */
+/** Floating bar: a white pill with the named tabs on the left, the green camera shortcut on the right. */
 export function TabBar({ className }: { className?: string }) {
   const openPicker = useReceiptPicker();
   return (

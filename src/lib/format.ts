@@ -1,3 +1,5 @@
+import type { PaymentMethod } from '../types';
+
 const LOCALE = 'pt-BR';
 const currency = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'BRL' });
 const wholeCurrency = new Intl.NumberFormat(LOCALE, {
@@ -13,6 +15,16 @@ const time = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit
 const shortMonth = new Intl.DateTimeFormat(LOCALE, { month: 'short' });
 const month = new Intl.DateTimeFormat(LOCALE, { month: 'long' });
 const monthYear = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric' });
+
+const PAYMENT: Record<PaymentMethod, string> = {
+  DÉBITO: 'Débito',
+  CRÉDITO: 'Crédito',
+  PIX: 'Pix',
+  DINHEIRO: 'Dinheiro',
+};
+
+/** "Crédito", "Pix": the API's enum, never shouted in caps. */
+export const formatPayment = (method: PaymentMethod) => PAYMENT[method];
 
 /** R$ 1.248,90 (Intl puts a no-break space after "R$") */
 export const formatCurrency = (value: number) => currency.format(value);

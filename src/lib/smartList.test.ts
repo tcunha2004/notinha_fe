@@ -37,7 +37,7 @@ describe('smart list helpers', () => {
     const item = { ...base, last_bought_at: '2026-11-08', interval_days: 6.6 };
     expect(daysAgo('2026-11-17', TODAY)).toBe('hoje');
     expect(daysAgo('2026-11-16', TODAY)).toBe('ontem');
-    expect(rhythmText(item, TODAY)).toBe('comprado há 9 dias · costuma ser a cada ~7');
+    expect(rhythmText(item, TODAY)).toBe('comprado há 9 dias · costuma ser a cada ~7 dias');
     expect(rhythmText(item, TODAY)).not.toMatch(/acab/);
     expect(typicalText({ ...item, typical_quantity: 6, typical_unit: 'UN' })).toBe('6 un');
   });

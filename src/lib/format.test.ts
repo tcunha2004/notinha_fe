@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQuantity, parseDecimal } from './format';
+import { formatPayment, formatQuantity, parseDecimal } from './format';
 
 describe('parseDecimal', () => {
   it.each([
@@ -33,4 +33,13 @@ describe('quantity round trip in the edit sheet', () => {
   ])('%s %s reads back unchanged', (quantity, unit) => {
     expect(parseDecimal(formatQuantity(quantity, unit, false))).toBe(quantity);
   });
+});
+
+it('payment methods read as words, not shouted enum values', () => {
+  expect(['CRÉDITO', 'DÉBITO', 'PIX', 'DINHEIRO'].map((m) => formatPayment(m as never))).toEqual([
+    'Crédito',
+    'Débito',
+    'Pix',
+    'Dinheiro',
+  ]);
 });

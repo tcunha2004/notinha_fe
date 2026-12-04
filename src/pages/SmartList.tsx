@@ -8,6 +8,7 @@ import { SmartListEmpty, SmartListWarning } from '../components/domain/SmartList
 import { Amount } from '../components/ui/Amount';
 import { Avatar } from '../components/ui/Avatar';
 import { BlurCard, BlurCardStore } from '../components/ui/BlurCard';
+import { Tip } from '../components/ui/Tip';
 import { categoryLabel, categoryPhotoUrl } from '../lib/categories';
 import { cn } from '../lib/cn';
 import { formatCurrency } from '../lib/format';
@@ -80,6 +81,13 @@ export function SmartList() {
           />
         )}
       </div>
+
+      {items.length > 0 && (
+        <Tip id="lista" title="Leve a lista ao mercado" className="mx-5 mt-4">
+          Toque no círculo para riscar o que já foi para o carrinho. Quando você enviar a nota da
+          compra, a lista se atualiza sozinha.
+        </Tip>
+      )}
 
       {groupByCategory(items).map((group) => (
         <Group

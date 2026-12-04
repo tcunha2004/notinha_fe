@@ -4,6 +4,8 @@ import type { Purchase, PurchaseItem } from '../types';
 import type { ProductGroup } from './purchase';
 import { formatMonthYear, formatPurchaseDate, formatQuantity, formatUnit } from './format';
 import {
+  categoryItems,
+  groupEntries,
   getInitials,
   getTotals,
   groupByMonth,
@@ -179,5 +181,31 @@ describe('listBrands', () => {
     const brands = listBrands(groupProducts(purchases));
     expect(brands.map((b) => b.name)).toEqual(['Nescau', 'Toddy', 'Itambé', 'Pilão']);
     expect(brands[0]).toEqual({ name: 'Nescau', logo: 'https://example.com/nescau.png' });
+  });
+});
+
+describe('groupEntries', () => {
+  const entries = purchases.flatMap((purchase) =>
+    purchase.items.map((item) => ({ item, purchase })),
+  );
+
+  it('puts repeated buys of one product in one row, biggest spend first', () => {
+    const groups = groupEntries(entries);
+    // Every line lands in exactly one group, and a group never mixes products.
+    expect(groups.flatMap((g) => g.entries)).toHaveLength(entries.length);
+    for (const g of groups) {
+      expect(new Set(g.entries.map((e) => e.item.product?.id ?? e.item.product)).size).toBe(1);
+      expect(g.total).toBeCloseTo(g.entries.reduce((sum, e) => sum + e.item.total_amount, 0));
+    }
+    const totals = groups.map((g) => g.total);
+    expect(totals).toEqual([...totals].sort((a, b) => b - a));
+    expect(groups.some((g) => g.entries.length > 1)).toBe(true);
+  });
+
+  it('keeps distinct products apart', () => {
+    const [first] = purchases;
+    if (!first) throw new Error('no mock purchases');
+    const lines = categoryItems([first], 'PADARIA', first.purchased_at.slice(0, 7));
+    expect(groupEntries(lines)).toHaveLength(lines.length);
   });
 });

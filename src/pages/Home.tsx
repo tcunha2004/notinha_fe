@@ -1,3 +1,4 @@
+import { useId, useState } from 'react';
 import { Link, useLoaderData } from 'react-router';
 import { usePurchases, type homeLoader } from '../app/loaders';
 import { CategoryCard } from '../components/domain/CategoryCard';
@@ -6,6 +7,8 @@ import { Logo } from '../components/domain/Logo';
 import { MonthChange } from '../components/domain/MonthChange';
 import { PurchasesOffline } from '../components/domain/PurchasesOffline';
 import { PurchaseRow } from '../components/domain/PurchaseRow';
+import { StepList } from '../components/domain/StepList';
+import { Welcome, welcomeSeen } from '../components/domain/Welcome';
 import {
   SmartListCard,
   SmartListEmpty,
@@ -21,10 +24,55 @@ import { useReceiptPicker } from '../components/domain/ReceiptPicker';
 
 const RECENT_COUNT = 4;
 
-export function Home() {
+/** Empty Início: what's done, what's next, and the one action that gets there. */
+function FirstSteps({ onTour }: { onTour: () => void }) {
   const openPicker = useReceiptPicker();
+  const titleId = useId();
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="mx-5 mt-7 flex flex-col gap-6 rounded-xl bg-marca p-5 text-sobre-marca"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id={titleId} className="texto-titulo-2">
+          Primeiros passos
+        </h2>
+        <p className="texto-legenda text-pretty text-sobre-marca-secundario">
+          Fotografe a primeira nota do mercado ou farmácia e a gente organiza suas compras.
+        </p>
+      </div>
+      <StepList
+        steps={[
+          { title: 'Entrar no Notinha', subtitle: 'Feito com sua conta Google', status: 'done' },
+          {
+            title: 'Enviar a primeira nota',
+            subtitle: 'Uma foto e a gente lê cada item',
+            status: 'pending',
+          },
+          {
+            title: 'Juntar 3 notas',
+            subtitle: 'A Lista Inteligente começa a funcionar',
+            status: 'pending',
+          },
+        ]}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => openPicker()} variant="tinta" size="medio">
+          Enviar nota
+        </Button>
+        <Button onClick={onTour} variant="translucido" size="medio">
+          Como funciona
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+export function Home() {
   const smartList = useLoaderData<typeof homeLoader>();
   const purchases = usePurchases();
+  // First visit: no purchases and the tour never closed. Offline (no purchases known) waits.
+  const [tour, setTour] = useState(() => purchases?.length === 0 && !welcomeSeen());
   useRefreshWhenListReady(Boolean(smartList?.refreshing && !smartList.offline));
   const smartListCard =
     smartList &&
@@ -107,17 +155,9 @@ export function Home() {
           </section>
         </>
       ) : (
-        // Empty state: short title + one sentence + one action.
-        <section className="flex flex-col items-start gap-2 px-5 pt-16">
-          <h2 className="texto-titulo-2">Nenhuma nota ainda</h2>
-          <p className="texto-corpo text-texto-secundario">
-            Fotografe a primeira nota do mercado ou farmácia e a gente organiza suas compras.
-          </p>
-          <Button onClick={() => openPicker()} size="medio" className="mt-4">
-            Enviar nota
-          </Button>
-        </section>
+        <FirstSteps onTour={() => setTour(true)} />
       )}
+      {tour && <Welcome onClose={() => setTour(false)} />}
     </main>
   );
 }

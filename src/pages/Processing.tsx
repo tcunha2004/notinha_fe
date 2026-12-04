@@ -306,7 +306,7 @@ function Reading() {
     <main className={`${shell} animate-surgir`}>
       <div className="page-container flex flex-1 flex-col px-5">
         <div role="alert" className="flex flex-1 flex-col justify-center gap-2 py-10">
-          <span className="mb-4 grid size-14 place-items-center rounded-full bg-atencao-50 text-atencao-700">
+          <span className="mb-4 grid size-14 place-items-center rounded-full bg-atencao-fundo text-atencao-texto">
             <TriangleAlert aria-hidden size={28} />
           </span>
           <h1 ref={headingRef} tabIndex={-1} className="texto-titulo-1 outline-none">

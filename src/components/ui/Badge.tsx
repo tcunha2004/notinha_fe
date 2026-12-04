@@ -3,13 +3,13 @@ import { cn } from '../../lib/cn';
 
 const tones = {
   /** 24px state chip ("Revisar"). */
-  atencao: 'h-6 px-2.5 texto-micro bg-atencao-50 text-atencao-700',
+  atencao: 'h-6 px-2.5 texto-micro bg-atencao-fundo text-atencao-texto',
   /** 24px, something created on save ("Novo"). */
-  novo: 'h-6 px-2.5 texto-micro bg-verde-50 text-verde-700',
+  novo: 'h-6 px-2.5 texto-micro bg-etiqueta text-marca-texto',
   /** 32px, shown after the reading ("A soma dos itens confere com o total"). */
-  confirmacao: 'h-8 px-3.5 text-sm leading-[18px] font-semibold bg-verde-50 text-verde-700',
+  confirmacao: 'h-8 px-3.5 text-sm leading-[18px] font-semibold bg-etiqueta text-marca-texto',
   /** 32px, the reading needs a look. */
-  alerta: 'h-8 px-3.5 text-sm leading-[18px] font-semibold bg-atencao-50 text-atencao-700',
+  alerta: 'h-8 px-3.5 text-sm leading-[18px] font-semibold bg-atencao-fundo text-atencao-texto',
 };
 
 /** Short state, always with text (never color alone). */

@@ -21,7 +21,10 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('smart list service', () => {
   it('saves a copy and falls back to it without network', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(ok(smartList)).mockImplementation(offline));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(ok(smartList)).mockImplementation(offline),
+    );
     expect((await getSmartList()).offline).toBeUndefined();
     const copy = await getSmartList();
     expect(copy.offline).toBe(true);
@@ -110,7 +113,7 @@ describe('smart list service', () => {
     await expect(getSmartList()).rejects.toThrow();
   });
 
-  it("leaves nothing behind for the next user of the device", async () => {
+  it('leaves nothing behind for the next user of the device', async () => {
     await loaded();
     await setItemChecked('leite', true);
     clearSmartList();

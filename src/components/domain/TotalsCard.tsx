@@ -33,7 +33,7 @@ export function TotalsCard({ purchase }: { purchase: Purchase }) {
     rows.push({
       label: 'Diferença',
       value: formatCurrency(difference),
-      className: 'font-semibold text-atencao-700 [&>dt]:text-atencao-700 [&>dt]:font-semibold',
+      className: 'font-semibold text-atencao-texto [&>dt]:text-atencao-texto [&>dt]:font-semibold',
     });
   }
   return (

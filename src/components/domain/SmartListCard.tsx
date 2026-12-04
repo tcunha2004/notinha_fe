@@ -106,9 +106,7 @@ export function SmartListCard({ list, className }: { list: SmartList; className?
           <span className="truncate texto-corpo-forte">{storeName}</span>
           <span className="truncate texto-legenda text-branco/75 tabular-nums">
             <span className="font-semibold text-branco">{formatCurrency(best.total)}</span>
-            {list.saving
-              ? ` · mais barato · economia de ${formatCurrency(list.saving)}`
-              : ' · mais barato para a sua lista'}
+            {list.saving ? ` · economia de ${formatCurrency(list.saving)}` : ' · o menor preço'}
           </span>
         </BlurCardStore>
       )}

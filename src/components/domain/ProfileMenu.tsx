@@ -1,10 +1,11 @@
-import { LogOut } from 'lucide-react';
+import { CircleHelp, LogOut } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Form, useRouteLoaderData } from 'react-router';
 import type { requireUser } from '../../app/loaders';
 import { cn } from '../../lib/cn';
 import { getInitials } from '../../lib/purchase';
 import { Button } from '../ui/Button';
+import { Welcome } from './Welcome';
 
 /** Google photo, falling back to initials when there is none or it fails to load. */
 function UserPhoto({
@@ -44,6 +45,7 @@ function UserPhoto({
 export function ProfileMenu() {
   const user = useRouteLoaderData<typeof requireUser>('auth');
   const [open, setOpen] = useState(false);
+  const [tour, setTour] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   // With a mouse, hover already opens/closes it; a click must not toggle it shut again.
@@ -102,7 +104,18 @@ export function ProfileMenu() {
                 <p className="truncate texto-legenda text-texto-secundario">{user.email}</p>
               </div>
             </div>
-            <Form method="post" action="/logout" className="mt-4">
+            <Button
+              variant="secundario"
+              className="mt-4 w-full"
+              onClick={() => {
+                setOpen(false);
+                setTour(true);
+              }}
+            >
+              <CircleHelp aria-hidden size={20} />
+              Como usar o Notinha
+            </Button>
+            <Form method="post" action="/logout" className="mt-2">
               <Button type="submit" variant="secundario" className="w-full">
                 <LogOut aria-hidden size={20} />
                 Sair
@@ -111,6 +124,7 @@ export function ProfileMenu() {
           </div>
         </div>
       )}
+      {tour && <Welcome onClose={() => setTour(false)} />}
     </div>
   );
 }

@@ -76,9 +76,15 @@ beforeEach(() => {
   vi.mocked(getPurchase).mockImplementation(async (id) => purchases.find((p) => p.id === id));
   // The photo tips were already confirmed: "Enviar nota" opens the picker directly (see 'photo tips').
   localStorage.setItem(TIPS_SEEN, '1');
+  // The welcome tour was already seen (see 'welcome tour').
+  localStorage.setItem(WELCOME_SEEN, '1');
+  // The screens' one-time tips were already dismissed (see 'screen tips').
+  for (const tip of Object.values(TIPS)) localStorage.setItem(`notinha:dica-${tip}`, '1');
 });
 
 const TIPS_SEEN = 'notinha:dicas-foto';
+const WELCOME_SEEN = 'notinha:boas-vindas';
+const TIPS = { review: 'nota-lida', list: 'lista', products: 'produtos' };
 /** The app's single hidden file input, behind every "Enviar nota". */
 const photoInput = () => screen.getByLabelText<HTMLInputElement>('Foto da nota');
 /** The green camera button of the tab bar. */
@@ -929,7 +935,7 @@ describe('sending a receipt', () => {
     vi.mocked(watchUpload).mockResolvedValue('p2');
     processing();
     await screen.findByRole('heading', success);
-    expect(screen.getByRole('status')).toHaveTextContent('não confere');
+    expect(screen.getByRole('status')).toHaveTextContent(/Faltam R\$\s2,26 nos itens/);
   });
 
   it('unreadable photo explains it and offers a new photo', async () => {
@@ -994,6 +1000,145 @@ describe('sending a receipt', () => {
     processing();
     vi.mocked(getMe).mockResolvedValue(null);
     expect(await screen.findByRole('heading', { level: 1, name: LOGIN })).toBeInTheDocument();
+  });
+});
+
+describe('welcome tour', () => {
+  const TOUR = 'Boas-vindas';
+  const tour = () => screen.getByRole('dialog', { name: TOUR });
+  const step = () => within(tour()).getByRole('heading', { level: 3 }).textContent;
+  const next = () => userEvent.click(within(tour()).getByRole('button', { name: 'Próximo' }));
+
+  beforeEach(() => localStorage.removeItem(WELCOME_SEEN)); // first time
+
+  it('a first visit with no purchases walks through 3 steps; "Pular" ends it for good', async () => {
+    vi.mocked(listPurchases).mockResolvedValue([]);
+    renderAt('/');
+    expect(await screen.findByRole('dialog', { name: TOUR })).toBeInTheDocument();
+    expect(step()).toBe('Uma foto da nota basta');
+    expect(tour()).toHaveTextContent('Passo 1 de 3');
+    await next();
+    expect(step()).toBe('A gente organiza tudo');
+    await userEvent.click(within(tour()).getByRole('button', { name: 'Voltar' }));
+    expect(step()).toBe('Uma foto da nota basta');
+    await next();
+    await next();
+    expect(step()).toBe('A lista que se monta sozinha');
+    await userEvent.click(within(tour()).getByRole('button', { name: 'Depois' }));
+    expect(screen.queryByRole('dialog', { name: TOUR })).not.toBeInTheDocument();
+    expect(localStorage.getItem(WELCOME_SEEN)).not.toBeNull();
+  });
+
+  it('"Pular" closes it and saves it', async () => {
+    vi.mocked(listPurchases).mockResolvedValue([]);
+    renderAt('/');
+    await userEvent.click(
+      within(await screen.findByRole('dialog', { name: TOUR })).getByRole('button', {
+        name: 'Pular',
+      }),
+    );
+    expect(screen.queryByRole('dialog', { name: TOUR })).not.toBeInTheDocument();
+    expect(localStorage.getItem(WELCOME_SEEN)).not.toBeNull();
+  });
+
+  it('is not shown to someone who already has purchases', async () => {
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1, name: 'Início' });
+    expect(screen.queryByRole('dialog', { name: TOUR })).not.toBeInTheDocument();
+  });
+
+  it('the last step sends the first receipt, through the photo tips', async () => {
+    localStorage.removeItem(TIPS_SEEN);
+    vi.mocked(listPurchases).mockResolvedValue([]);
+    renderAt('/');
+    await screen.findByRole('dialog', { name: TOUR });
+    await next();
+    await next();
+    await userEvent.click(within(tour()).getByRole('button', { name: 'Enviar primeira nota' }));
+    expect(screen.queryByRole('dialog', { name: TOUR })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Como fotografar a nota' })).toBeInTheDocument();
+  });
+
+  it('the empty home lists the first steps and reopens the tour', async () => {
+    localStorage.setItem(WELCOME_SEEN, '1');
+    vi.mocked(listPurchases).mockResolvedValue([]);
+    renderAt('/');
+    const steps = await screen.findByRole('region', { name: 'Primeiros passos' });
+    expect(
+      within(steps)
+        .getAllByRole('listitem')
+        .map((li) => li.querySelector('p')?.textContent),
+    ).toEqual([
+      'Entrar no Notinha (concluída)',
+      'Enviar a primeira nota (pendente)',
+      'Juntar 3 notas (pendente)',
+    ]);
+    expect(within(steps).getByRole('button', { name: 'Enviar nota' })).toBeInTheDocument();
+    await userEvent.click(within(steps).getByRole('button', { name: 'Como funciona' }));
+    expect(tour()).toBeInTheDocument();
+  });
+
+  it('the profile menu reopens it anytime', async () => {
+    localStorage.setItem(WELCOME_SEEN, '1');
+    renderAt('/');
+    await userEvent.click(await screen.findByRole('button', { name: 'Seu perfil' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Como usar o Notinha' }));
+    expect(tour()).toBeInTheDocument();
+    expect(screen.queryByText('ana@example.com')).not.toBeInTheDocument();
+  });
+});
+
+describe('purchase detail photo chip', () => {
+  it('says "Mais gasto" only when that category really is where most of the money went', async () => {
+    // p1: most items are uncategorized, Hortifruti is just R$ 8,63 of R$ 129,46.
+    const { unmount } = renderAt('/purchases/p1');
+    await screen.findByRole('heading', { level: 1, name: 'Mercado Bom Dia' });
+    expect(screen.queryByText(/Mais gasto/)).not.toBeInTheDocument();
+    unmount();
+    const [p1] = purchases as [Purchase];
+    const allFruit = {
+      ...p1,
+      items: p1.items.map((i) => ({ ...i, category: 'HORTIFRUTI' as const })),
+    };
+    vi.mocked(getPurchase).mockResolvedValue(allFruit);
+    renderAt('/purchases/p1');
+    expect(await screen.findByText(/Mais gasto: Hortifruti/)).toBeInTheDocument();
+  });
+});
+
+describe('screen tips', () => {
+  beforeEach(() => {
+    for (const tip of Object.values(TIPS)) localStorage.removeItem(`notinha:dica-${tip}`);
+  });
+  const tip = () => screen.getByRole('complementary', { name: 'Dica' });
+
+  it.each([
+    ['/purchases/p1/review', 'Nota lida', 'Confira o que foi lido', TIPS.review],
+    ['/smart-list', 'Lista Inteligente', 'Leve a lista ao mercado', TIPS.list],
+    ['/products', 'Produtos', 'Toque num produto', TIPS.products],
+  ])('%s explains itself once; closed, it stays closed', async (path, heading, title, key) => {
+    const { unmount } = renderAt(path);
+    await screen.findByRole('heading', { level: 1, name: heading });
+    expect(tip()).toHaveTextContent(title);
+    await userEvent.click(within(tip()).getByRole('button', { name: 'Fechar dica' }));
+    expect(screen.queryByRole('complementary', { name: 'Dica' })).not.toBeInTheDocument();
+    expect(localStorage.getItem(`notinha:dica-${key}`)).not.toBeNull();
+    unmount();
+    renderAt(path);
+    await screen.findByRole('heading', { level: 1, name: heading });
+    expect(screen.queryByRole('complementary', { name: 'Dica' })).not.toBeInTheDocument();
+  });
+
+  it('no tip on an empty list or an empty product grid: nothing to tap yet', async () => {
+    vi.mocked(getSmartList).mockResolvedValue({ ...smartList, items: [], progress: 1 });
+    vi.mocked(listPurchases).mockResolvedValue([]);
+    const { unmount } = renderAt('/smart-list');
+    await screen.findByRole('heading', { level: 1, name: 'Lista Inteligente' });
+    expect(screen.queryByRole('complementary', { name: 'Dica' })).not.toBeInTheDocument();
+    unmount();
+    renderAt('/products');
+    await screen.findByRole('heading', { name: 'Nenhum produto ainda' });
+    expect(screen.queryByRole('complementary', { name: 'Dica' })).not.toBeInTheDocument();
   });
 });
 
@@ -1469,7 +1614,7 @@ describe('correcting the receipt total', () => {
     await userEvent.click(await screen.findByRole('link', { name: /Corrigir total da nota/ }));
     expect(await screen.findByRole('dialog', { name: 'Total da nota' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Usar a soma' }));
-    expect(screen.getByText('Confere com a soma dos itens.')).toBeInTheDocument();
+    expect(screen.getByText('Confere com a soma dos itens')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Salvar total' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const p2 = purchases.find((p) => p.id === 'p2');
@@ -1743,7 +1888,7 @@ describe('Home smart list card', () => {
     });
     renderAt('/');
     // The sidebar also links "Lista Inteligente": find the card by its store line.
-    const card = await screen.findByRole('link', { name: /mais barato · economia de R\$\s7,50/ });
+    const card = await screen.findByRole('link', { name: /R\$\s79,90 · economia de R\$\s7,50/ });
     expect(card).toHaveAttribute('href', '/smart-list');
     expect(
       within(card).getByText('Leite integral, Banana prata, Café torrado e mais 1 item'),
